@@ -1,0 +1,125 @@
+name: Release
+
+# Publishes logback-android and logback-android-jdk8 to Maven Central when a
+# release tag (v_<version>) is pushed, then drafts the GitHub release.
+#
+# scripts/release.sh opens the release PR and, once it is merged, pushes the
+# tag. The job runs in the `release` environment, so it waits for a required
+# reviewer to approve it, and only it can read the signing and Central Portal
+# secrets stored there:
+#   SIGNING_KEY_ID, SIGNING_KEY, SIGNING_PASSWORD (may be empty),
+#   OSSRH_USERNAME, OSSRH_PASSWORD (a Central Portal user token),
+#   SONATYPE_STAGING_PROFILE_ID
+# gradle/publish-root.gradle reads them from the environment.
+
+on:
+  push:
+    tags:
+      - 'v_*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish to Maven Central
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: release
+    permissions:
+      contents: write # draft the GitHub release
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tag
+        id: version
+        run: |
+          set -eu
+          version=$(sed -n 's/^VERSION_NAME=//p' gradle.properties)
+          if [ "$GITHUB_REF_NAME" != "v_$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match VERSION_NAME=$version in gradle.properties"
+            exit 1
+          fi
+          case "$version" in
+            *-SNAPSHOT) echo "::error::$version is a snapshot version"; exit 1 ;;
+          esac
+          # Only release commits that are on main, where CI has run on them.
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME points at $GITHUB_SHA, which is not on main"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check the secrets
+        env:
+          SIGNING_KEY_ID: ${{ secrets.SIGNING_KEY_ID }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          OSSRH_USERNAME: ${{ secrets.OSSRH_USERNAME }}
+          OSSRH_PASSWORD: ${{ secrets.OSSRH_PASSWORD }}
+          SONATYPE_STAGING_PROFILE_ID: ${{ secrets.SONATYPE_STAGING_PROFILE_ID }}
+        run: |
+          # Without SIGNING_KEY the build skips signing, and Maven Central
+          # rejects the unsigned artifacts only after the upload.
+          missing=
+          for name in SIGNING_KEY_ID SIGNING_KEY OSSRH_USERNAME OSSRH_PASSWORD SONATYPE_STAGING_PROFILE_ID; do
+            [ -n "$(printenv "$name")" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing secrets in the release environment:$missing"
+            exit 1
+          fi
+
+      # The build's default Android Gradle Plugin (gradle.properties) needs JDK 17.
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # No Gradle cache: the release is built from a clean state, and nothing
+      # another workflow wrote to the cache can reach the signed artifacts.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6.4.1
+        with:
+          cache-disabled: true
+
+      - name: Publish to Maven Central
+        env:
+          SIGNING_KEY_ID: ${{ secrets.SIGNING_KEY_ID }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          OSSRH_USERNAME: ${{ secrets.OSSRH_USERNAME }}
+          OSSRH_PASSWORD: ${{ secrets.OSSRH_PASSWORD }}
+          SONATYPE_STAGING_PROFILE_ID: ${{ secrets.SONATYPE_STAGING_PROFILE_ID }}
+        run: >-
+          ./gradlew --no-configuration-cache
+          publishToSonatype closeAndReleaseSonatypeStagingRepository
+
+      - name: Draft the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --draft \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes \
+            "logback-android/build/outputs/aar/logback-android-jdk11-release.aar#logback-android-$VERSION.aar" \
+            "logback-android/build/outputs/aar/logback-android-jdk8-release.aar#logback-android-jdk8-$VERSION.aar"
+          {
+            echo "Published $GITHUB_REF_NAME to Maven Central. It can take up to an hour to appear at"
+            echo "https://repo1.maven.org/maven2/com/github/tony19/logback-android/$VERSION/"
+            echo
+            echo "Add the release notes to the draft release and publish it:"
+            echo "https://github.com/$GITHUB_REPOSITORY/releases"
+          } >> "$GITHUB_STEP_SUMMARY"

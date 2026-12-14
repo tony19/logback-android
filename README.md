@@ -176,28 +176,36 @@ The file is output to:
 
 ## Release
 
-1. Make sure `local.properties` contains the following keys, required to sign artifacts and upload to Maven Central:
+Releases are published to Maven Central by the [Release workflow](.github/workflows/release.yml) when a `v_<version>` tag is pushed. `scripts/release.sh` opens the PRs and pushes the tag; it needs `git` and the GitHub CLI (`gh`), but no signing key or Sonatype credentials.
 
-   ```properties
-   # output from `gpg --export-secret-keys <PUBKEY_LAST8> | base64`
-   signing.key=
-   # PUBKEY_LAST8 from `gpg --list-keys` (last 8 digits of pub key)
-   signing.keyId=
-   # password for key (can be empty if key has no password)
-   signing.password=
-   # Central Portal user token (https://central.sonatype.com/account > Generate User Token)
-   ossrhUsername=
-   ossrhPassword=
-   sonatypeStagingProfileId=b2413418ab44f
-   ```
+1. **One-time setup:** in the repository's Settings > Environments, create an environment named `release`, add yourself as a required reviewer, and add these secrets to it:
 
-2. On an up-to-date `main` with a clean working tree, run:
+   | Secret | Value |
+   |---|---|
+   | `SIGNING_KEY_ID` | last 8 hex digits of the signing key's ID, from `gpg --list-keys` |
+   | `SIGNING_KEY` | output of `gpg --export-secret-keys <SIGNING_KEY_ID> \| base64` |
+   | `SIGNING_PASSWORD` | the key's passphrase (can be empty) |
+   | `OSSRH_USERNAME`, `OSSRH_PASSWORD` | a Central Portal user token (https://central.sonatype.com/account > Generate User Token) |
+   | `SONATYPE_STAGING_PROFILE_ID` | `b2413418ab44f` |
+
+2. On an up-to-date `main`, open the release PR. It sets the release version (the current version without `-SNAPSHOT`, or the one given, e.g. `prepare 4.0.0`) in `gradle.properties` and this README:
 
    ```sh
-   scripts/release.sh
+   scripts/release.sh prepare
    ```
 
-   It releases the version in `gradle.properties` without its `-SNAPSHOT` suffix, or the version given as its argument (e.g. `scripts/release.sh 4.0.0`). It sets that version in `gradle.properties` and this README, publishes both artifacts to Maven Central, commits and tags `v_<version>`, bumps to the next `-SNAPSHOT` version, and asks before pushing. Run it with `DRY_RUN=1` first to see the steps without publishing or committing.
+3. When the release PR is merged, tag it:
 
-3. Publish the GitHub release for the new tag, with the release notes.
-4. Confirm the artifacts appear in https://repo1.maven.org/maven2/com/github/tony19/logback-android/3.0.0/.
+   ```sh
+   git pull && scripts/release.sh tag
+   ```
+
+   This pushes `v_<version>`, which starts the Release workflow, and opens a PR that sets the next `-SNAPSHOT` version.
+
+4. Approve the workflow's deployment to the `release` environment. It checks the tag matches `VERSION_NAME` and is on `main`, publishes both artifacts, and drafts the GitHub release.
+5. Add the release notes to the draft release and publish it, then merge the `-SNAPSHOT` PR.
+6. Confirm the artifacts appear in https://repo1.maven.org/maven2/com/github/tony19/logback-android/3.0.0/.
+
+Both commands accept `DRY_RUN=1` to print the commit, push, tag and PR steps instead of running them.
+
+To publish from your own machine instead, put the same values in `local.properties` (`signing.keyId`, `signing.key`, `signing.password`, `ossrhUsername`, `ossrhPassword`, `sonatypeStagingProfileId`) and run `./gradlew --no-configuration-cache publishToSonatype closeAndReleaseSonatypeStagingRepository` on the release commit.
