@@ -15,6 +15,11 @@ port of [logback](https://github.com/qos-ch/logback) 1.2.x, with Android-specifi
 (logcat, SQLite) and Android-aware configuration (`assets/logback.xml`, `DATA_DIR`/`EXT_DIR`
 properties). There is no app and no server; everything ships inside the consumer's APK.
 
+A second module, `benchmarks/`, holds JMH benchmarks of the hot paths below (§3), run on the
+host JVM against the built AAR's classes. It depends on the library; the library does not know
+about it, and it is not published. [`benchmarks/README.md`](../../benchmarks/README.md) covers
+what it measures and how a change is compared with its base.
+
 ## 2. What gets published
 
 | Output | Built from | Notes |
@@ -85,6 +90,7 @@ ask before writing it down.
 | Reflection-reached class outside `ch.qos.logback.**` | a keep rule in `consumer-rules.pro` |
 | Build flavors, publishing | `logback-android/build.gradle`, `gradle.properties` |
 | CI | `.github/workflows/` |
+| A benchmark for a hot path | `benchmarks/src/main/java`, and regenerate `benchmarks/baseline/` |
 | Planned work, requirements | [`docs/PLAN.md`](../PLAN.md); design for a feature in `docs/design/<feature>/SPEC.md` |
 
 ## 6. Keeping this map true

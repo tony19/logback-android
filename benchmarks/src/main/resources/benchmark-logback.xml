@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  A configuration of the size and shape an app ships: a rolling file behind an
+  async appender, a second plain file, filters, and a handful of loggers. The
+  file appenders are lazy, so that ConfigurationBenchmark measures parsing and
+  bean wiring, not opening files.
+-->
+<configuration>
+  <property name="PATTERN" value="%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n" />
+  <timestamp key="startTime" datePattern="yyyyMMdd'T'HHmmss" />
+
+  <appender name="ROLLING" class="ch.qos.logback.core.rolling.RollingFileAppender">
+    <file>${LOG_DIR}/app.log</file>
+    <lazy>true</lazy>
+    <immediateFlush>false</immediateFlush>
+    <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+      <fileNamePattern>${LOG_DIR}/app.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+      <maxFileSize>5MB</maxFileSize>
+      <maxHistory>7</maxHistory>
+      <totalSizeCap>50MB</totalSizeCap>
+    </rollingPolicy>
+    <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+      <level>DEBUG</level>
+    </filter>
+    <encoder>
+      <pattern>${PATTERN}</pattern>
+    </encoder>
+  </appender>
+
+  <appender name="ERRORS" class="ch.qos.logback.core.FileAppender">
+    <file>${LOG_DIR}/errors-${startTime}.log</file>
+    <lazy>true</lazy>
+    <filter class="ch.qos.logback.classic.filter.LevelFilter">
+      <level>ERROR</level>
+      <onMatch>ACCEPT</onMatch>
+      <onMismatch>DENY</onMismatch>
+    </filter>
+    <encoder>
+      <pattern>%d{ISO8601} %-5level %logger - %msg%n%ex{full}</pattern>
+    </encoder>
+  </appender>
+
+  <appender name="ASYNC" class="ch.qos.logback.classic.AsyncAppender">
+    <queueSize>512</queueSize>
+    <discardingThreshold>0</discardingThreshold>
+    <appender-ref ref="ROLLING" />
+  </appender>
+
+  <logger name="com.example.app.network" level="DEBUG" />
+  <logger name="com.example.app.database" level="INFO" />
+  <logger name="com.example.app.ui" level="WARN" additivity="false">
+    <appender-ref ref="ERRORS" />
+  </logger>
+  <logger name="okhttp3" level="ERROR" />
+
+  <root level="INFO">
+    <appender-ref ref="ASYNC" />
+    <appender-ref ref="ERRORS" />
+  </root>
+</configuration>

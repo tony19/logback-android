@@ -1,1 +1,3 @@
 include ':logback-android'
+// JMH benchmarks of the published library classes; not published itself.
+include ':benchmarks'
