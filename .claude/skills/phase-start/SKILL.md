@@ -71,10 +71,11 @@ that is a regression.
 
 ## 4. Check upstream and both floors
 
-Most of `logback-android/src/main/java` is a port of
-[logback](https://github.com/qos-ch/logback). Before changing a ported class, look at the same
-class upstream: if upstream already fixed it, port that fix in the same shape and names; if
-this change diverges on purpose, say why in a comment at the site and in the PR body.
+Most of the library is a port of [logback](https://github.com/qos-ch/logback), in Java or
+converted to Kotlin. Before changing a ported class, look at the same class upstream (it has the
+same name): if upstream already fixed it, port that fix by hand, keeping upstream's names and
+behavior; if this change diverges in behavior on purpose, say why in a comment at the site and
+in the PR body.
 
 Both artifacts build from one tree, so code must hold on the **lower** floor — Java 8 language
 and library APIs, Android API 21 (no newer API without an `SDK_INT` guard). CI tests the two

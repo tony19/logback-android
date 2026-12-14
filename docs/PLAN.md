@@ -16,8 +16,11 @@ releases.
 
 - **Two artifacts, one source tree.** `logback-android` (Java 11, minSdk 26) and
   `logback-android-jdk8` (Java 8, minSdk 21). Code targets the lower floor.
-- **Upstream parity.** Ported classes stay close to upstream logback in shape and naming, so
-  fixes can move between the two. Deliberate divergence is commented at the site.
+- **Upstream parity.** Ported classes, in Java or converted to Kotlin, keep upstream logback's
+  class, method and package names and its behavior, so a fix can be found and ported by hand.
+  Textual diffs against upstream are no longer a goal (see the
+  [Kotlin migration design](design/kotlin-migration/SPEC.md)). Deliberate divergence in
+  behavior is commented at the site.
 - **No new runtime dependencies** beyond `slf4j-api` and `kotlin-stdlib`. Optional
   integrations are `compileOnly`. `kotlin-stdlib` came in with the Kotlin Android layer
   (#388) and ships from 4.0.0. Its version is pinned by `coreLibrariesVersion` in

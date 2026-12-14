@@ -40,12 +40,15 @@ The Java sources are a port of [logback](https://github.com/qos-ch/logback) **1.
 Upstream has moved to the 1.3/1.4/1.5 lines (Java 8+/11+, Jakarta, substantially restructured),
 so line-by-line merges from upstream were already impractical before this work.
 
-Converting the port ends textual diffability with upstream for good. That contradicts a
-constraint in `docs/PLAN.md` §2 as it is written today — *"Upstream parity. Ported classes stay
-close to upstream logback in shape and naming, so fixes can move between the two"* — and the
-same sentence in `.github/copilot-instructions.md`. Shape and naming survive (class names,
-method names and packages do not change; §4), but a fix can no longer be moved as a patch.
-Rewording that constraint is open question 1 and is settled before M2.2 starts.
+Converting the port ends textual diffability with upstream for good: an upstream fix can no
+longer be applied as a patch. Names and behavior survive (class, method and package names do
+not change; §4), and they are what the reworded constraint in `docs/PLAN.md` §2 now asks for:
+
+> Ported classes, in Java or converted to Kotlin, keep upstream logback's class, method and
+> package names and its behavior, so a fix can be found and ported by hand. Textual diffs
+> against upstream are no longer a goal.
+
+`.github/copilot-instructions.md` and the phase-start skill say the same (decision 7).
 
 Each conversion commit records the final Java blob SHA of the file it replaces, so the history
 of a converted class can still be followed back to the port.
@@ -243,7 +246,7 @@ Each batch PR confirms these for every converted file.
   minified-build test yet, which matters more once Kotlin metadata and intrinsics are
   everywhere.
 - **Size.** Converted classes add Kotlin metadata and intrinsic calls. The benchmark baseline
-  records each AAR's size; nothing measures the effect on a minified app (open question 4).
+  records each AAR's size; nothing measures the effect on a minified app (open question 3).
 
 ## 5. Decisions already made
 
@@ -261,24 +264,26 @@ Each batch PR confirms these for every converted file.
 5. **Tests stay Java** until the sources are done.
 6. **CI is GitHub Actions only.** CircleCI and Codacy, which an earlier draft of this document
    waited on, are gone (#411, #436).
+7. **Upstream parity means names and behavior, not text.** Ported classes keep upstream's
+   class, method and package names and its behavior, so an upstream fix can be found and ported
+   by hand; textual diffs against upstream are no longer a goal. `docs/PLAN.md` §2,
+   `.github/copilot-instructions.md` and the phase-start skill were reworded to match, so that
+   neither a contributor nor a reviewer treats a conversion as a parity violation.
 
 ## 6. Open questions
 
 All for the maintainer.
 
-1. **The upstream-parity constraint.** `docs/PLAN.md` §2 and `.github/copilot-instructions.md`
-   both tell contributors and reviewers to keep ported classes close to upstream. What should
-   they say once conversion starts — parity of names and behavior only? Settle before M2.2.
-2. **Versioning.** 4.0.0 (M0.8) is not released yet. Does the core conversion ship inside 4.0.0,
+1. **Versioning.** 4.0.0 (M0.8) is not released yet. Does the core conversion ship inside 4.0.0,
    in 4.x minors if the API dump holds (the design's assumption), or as 5.0.0?
-3. **Open bugs in packages about to convert.** M1.2 (#135, #371) is in `core/rolling`, and M1.1
+2. **Open bugs in packages about to convert.** M1.2 (#135, #371) is in `core/rolling`, and M1.1
    (#366, #223) touches `core/util`. Converting around an open defect makes it older. Fix them
    in Java first, as §3.1 says, or accept converting first?
-4. **On-device and size checks.** The benchmarks run on HotSpot, and nothing measures a
+3. **On-device and size checks.** The benchmarks run on HotSpot, and nothing measures a
    minified app's size. Add a Jetpack Microbenchmark run on a reference device and an R8 size
    check before Tier D, or accept the JVM numbers? If a device: which one?
-5. **Which API-dump tool** (§3.3) — decided in M2.1 by what works with two flavors.
-6. **Test conversion.** Convert the 577 Java tests in M2.6, or keep them Java indefinitely?
+4. **Which API-dump tool** (§3.3) — decided in M2.1 by what works with two flavors.
+5. **Test conversion.** Convert the 577 Java tests in M2.6, or keep them Java indefinitely?
 
 ## 7. Tests
 
@@ -304,6 +309,6 @@ All for the maintainer.
 | A hot path gets slower or allocates more | Medium | Medium | Benchmarks on every batch, allocation gate, comparison with the baseline per tier; hot path converted last |
 | Coverage gate fails on Kotlin-generated branches | High | Low | Budgeted per batch (§3.3); tests or simpler code, no exclusions |
 | Serialized streams stop being readable between versions | Low | Medium | §3.7 serialization items; golden-bytes test in batch 7 |
-| A minified app breaks or grows | Low | Medium | M1.3; open question 4 |
+| A minified app breaks or grows | Low | Medium | M1.3; open question 3 |
 | Timing-sensitive tests erode trust in green CI | Medium | Medium | The test-retry plugin already retries failed tests only; de-flaking stays its own commit |
 | Toolchain churn mid-migration (Kotlin plugin, AGP) | Medium | Low | Dependabot PRs merge between batches, not during one; the published Kotlin level is pinned separately from the plugin |
