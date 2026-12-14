@@ -1,0 +1,309 @@
+# Kotlin migration of the core — design
+
+Status: draft
+Requirements served: R8, R9, R10
+Milestone: M2.1–M2.6
+
+Last checked against `main`: 2026-12-14 (after #518).
+
+## 1. Problem
+
+The Android layer (`ch.qos.logback.{classic,core}.android`, 8 files) has been Kotlin since
+#388. Everything else is still Java:
+
+| Sources | Files | Notes |
+|---|---|---|
+| Main, Java | **422** | `ch.qos.logback.core` 289, `ch.qos.logback.classic` 128, `org.slf4j.impl` 5 |
+| Main, Kotlin | **8** | the Android layer |
+| Tests, Java | **577** | the interop oracle (§3.4) |
+| Tests, Kotlin | **7** | tests of the Android layer |
+
+Two things make that worth changing.
+
+- **One source tree, two bytecode floors.** Both artifacts build from the same sources, and the
+  `jdk8` flavor compiles with `release = 8`, so every Java file is held to Java 8 syntax. javac
+  cannot emit Java 8 bytecode from newer source. Kotlin can: the same file compiles to Java 8
+  bytecode for `logback-android-jdk8` and Java 11 for `logback-android`
+  (`logback-android/build.gradle`, the `KotlinCompile` block), so the language the code is
+  written in stops being set by the oldest artifact.
+- **One language.** A contribution to an appender today crosses Java (the appender), Kotlin
+  (the Android layer it calls) and two sets of idioms. Null-safety at the Joran and
+  configuration boundaries, where configuration is untrusted input, is checked by hand.
+
+**Speed is not a reason.** Kotlin and Java compile to the same bytecode and run on the same
+runtime; a straight conversion is performance-neutral at best. The migration has to *prove*
+it is not slower (§3.3, R9), not claim that it is faster.
+
+## 2. Upstream
+
+The Java sources are a port of [logback](https://github.com/qos-ch/logback) **1.2.x**.
+Upstream has moved to the 1.3/1.4/1.5 lines (Java 8+/11+, Jakarta, substantially restructured),
+so line-by-line merges from upstream were already impractical before this work.
+
+Converting the port ends textual diffability with upstream for good. That contradicts a
+constraint in `docs/PLAN.md` §2 as it is written today — *"Upstream parity. Ported classes stay
+close to upstream logback in shape and naming, so fixes can move between the two"* — and the
+same sentence in `.github/copilot-instructions.md`. Shape and naming survive (class names,
+method names and packages do not change; §4), but a fix can no longer be moved as a patch.
+Rewording that constraint is open question 1 and is settled before M2.2 starts.
+
+Each conversion commit records the final Java blob SHA of the file it replaces, so the history
+of a converted class can still be followed back to the port.
+
+## 3. Design
+
+### 3.1 Behavior preservation is the prime directive
+
+- A conversion commit changes **language, not behavior**. A bug found while converting is fixed
+  in a separate Java-side change first, so the Java tests validate the fix, and the file is
+  converted afterwards.
+- **Keep Java's null-tolerance.** logback tolerates null widely (`OptionHelper`, pattern
+  converters, appender attach/detach). Turning a tolerated null into a `NullPointerException`
+  from a non-null Kotlin parameter is the most likely way this migration breaks an app at run
+  time. Public parameters and returns are **nullable by default** and tightened only where the
+  Java code already threw or documented non-null. No `!!`; no `lateinit` on a property Joran
+  sets by reflection.
+- **Both floors hold.** Converted code compiles to Java 8 bytecode for the `jdk8` flavor and
+  calls no library API newer than Java 8 or Android API 21 without an `SDK_INT` guard. Kotlin
+  does not check this; Android Lint's `NewApi` does, and stays an error for both flavors.
+- **Standard library only.** `kotlin-stdlib` is already a runtime dependency (from 4.0.0),
+  pinned by `coreLibrariesVersion`. No `kotlin-reflect`, no `kotlinx-*` (`docs/PLAN.md` §2).
+
+### 3.2 Small, always-green batches
+
+- One pull request per batch (§3.6): roughly 15–45 files. A single large PR is unreviewable and
+  cannot be bisected.
+- **Two commits per batch during review.** Commit 1 is the mechanical conversion (the IDE's
+  Java-to-Kotlin output, minimally corrected, same structure). Commit 2 is idiomatization
+  (properties, `when`, `use`, collection operators). A reviewer can check commit 1 nearly line
+  by line and judge commit 2 on taste.
+- Batches do not stack: the API dump and the benchmark comparison both assume the previous
+  batch is merged.
+- Each batch follows `.claude/skills/phase-start/SKILL.md`, and moves its packages' entries in
+  `docs/architecture/components.md` from "Java" to "Kotlin" in the same commit
+  (`.claude/skills/architecture-sync/SKILL.md`). `scripts/check-architecture-docs.sh` already
+  reads both `src/main/java` and `src/main/kotlin`.
+
+### 3.3 Guardrails
+
+What is in place on `main`, and what M2.1 still has to add.
+
+| Guardrail | State | Where |
+|---|---|---|
+| Unit tests on both flavors | ✅ | CI `testJdk11DebugUnitTest`, `testJdk8DebugUnitTest` |
+| 100% line and branch coverage of every class, Java and Kotlin | ✅ | `./gradlew verifyCoverage` (#481, #477) |
+| Bytecode level of each artifact | ✅ | CI "Verify bytecode targets" |
+| Consumer build of both artifacts | ✅ | CI "Test App" (`tony19/logback-test-app`) |
+| Architecture map and dependency rules | ✅ | `scripts/check-architecture-docs.sh` |
+| Performance baseline and allocation gate | ✅ | `benchmarks/`, `scripts/benchmark-ab.sh`, CI "Benchmarks" (M0.9, #518) |
+| Java API of the Kotlin Android layer | ✅ | `JavaApiSignaturesTest` (8 classes, by reflection) |
+| **Public API dump of the whole library** | ⬜ M2.1 | see below |
+| **Kotlin style gate** | ⬜ M2.1 | see below |
+
+- **API dump (M2.1).** `JavaApiSignaturesTest` lists signatures by hand, which does not scale to
+  422 classes. Before any core file is converted, dump the public and protected API of the
+  compiled classes of both flavors to a committed file and fail CI when the dump changes, so
+  that every difference is a reviewed decision. JetBrains'
+  [binary-compatibility-validator](https://github.com/Kotlin/binary-compatibility-validator)
+  works from class files, so it covers Java and Kotlin alike; M2.1 confirms it handles an Android
+  library with two flavors, or uses the Kotlin Gradle plugin's ABI validation if that fits
+  better. The dump taken from the unconverted library is the reference for the whole migration.
+- **Kotlin style gate (M2.1).** Checkstyle and PMD run on Java sources only, so Kotlin has no
+  formatter or linter in CI today. Add ktlint or detekt to the Static Analysis workflow, so
+  that idiom debates in commit 2 are settled by a tool.
+- **Coverage is a gate on the conversion too.** `verifyCoverage` requires every line *and
+  branch*. Kotlin generates branches Java does not (null checks, `when` fall-through, default
+  arguments, `lateinit` checks), so a faithful conversion can drop below 100% without losing a
+  test. #477 dealt with this for the Android layer; each batch budgets for it, and the answer
+  is a test or simpler code, never an exclusion.
+- **Performance.** Every batch runs the Benchmarks workflow (label `run-benchmarks`, about 15
+  minutes) or `./scripts/benchmark-ab.sh` locally. Allocations per call must not grow; a time
+  regression marked ⚠️ is explained in the PR. After each tier the workflow's comparison with
+  `benchmarks/baseline/` shows the total drift since before the migration.
+  `benchmarks/README.md` has the rules and the limits (HotSpot, not ART).
+
+### 3.4 Tests stay Java
+
+The 577 Java test files are the interop oracle: while they compile and pass unchanged against
+converted sources, Java consumers keep working. Converting tests together with sources would
+destroy that signal. Tests are converted last, if ever (M2.6); there is no user-facing benefit.
+
+A test that reaches a package-private member keeps working only if the converted member is
+`internal` with a pinned `@JvmName` (§3.7); that is part of the batch, not a reason to edit the
+test's assertions.
+
+### 3.5 Order: bottom-up, riskiest last
+
+Leaf and utility packages first; the reflection- and concurrency-heavy centre (`joran`, `net`,
+the `classic` root) last. Early batches calibrate the checklist on low-risk code; by the time
+the hard packages convert, everything they depend on is already Kotlin; and the hottest path is
+converted by the most rehearsed process.
+
+### 3.6 Batches
+
+File counts are from `main` on 2026-12-14 and sum to 422. Order within a tier can change; tiers
+land in order.
+
+| # | Batch | Files | Watch for |
+|---|---|---:|---|
+| | **Tier A — core leaves (M2.2)** | | |
+| 1 | `core/util` | 26 | Statics (`OptionHelper`, `Loader`, `CachingDateFormatter`) → `object` + `@JvmStatic`; `FileUtil` calls into the Android layer; classloader handling in `Loader` |
+| 2 | `core/{helpers,hook,property,boolex,filter,encoder,html,read,recovery,subst}` | 31 | `subst` is the `${...}` parser, with subtle tokenizer behavior; `recovery` holds the resilient output streams that file and syslog appenders write through |
+| 3 | `core/status`, `core/spi` | 29 | `ContextAwareBase` and `ContextAware` have the highest fan-in in the codebase; `FilterReply`, `LifeCycle` are implemented from Java tests and by users |
+| 4 | `core/pattern` (+ `color`, `parser`, `util`) | 45 | Converters are instantiated by class name: exact FQCNs and public no-arg constructors |
+| | **Tier B — core engine (M2.3)** | | |
+| 5 | `core` root | 17 | `AsyncAppenderBase` (worker thread, interrupts), `AppenderBase` vs `UnsynchronizedAppenderBase` (locking), `CoreConstants` (`const val` vs `@JvmField`) |
+| 6 | `core/rolling` (+ `helper`) | 36 | Timing-sensitive tests; durability on abrupt death (#427, #415); open issues #135, #371 (M1.2) live here |
+| 7 | `core/net` (+ `server`, `ssl`) | 44 | Java serialization (`HardenedObjectInputStream`); SSL beans set by Joran; `core/net/ssl` imports `android.*`; CodeQL fixes #479, #482 |
+| 8 | `core/joran` (+ `action`, `event`, `spi`, `util`), `core/sift` | 61 | The reflection engine itself (`PropertySetter`, bean introspection, adders). Until it converts, every converted class must look like a Java bean to it |
+| | **Tier C — classic (M2.4)** | | |
+| 9 | `classic/spi`, `classic/util` | 25 | `LoggingEvent` and `ThrowableProxy` are allocated on every enabled log call: `LogCallBenchmark`. Most of the library's `Serializable` classes are here |
+| 10 | `classic/pattern` (+ `color`), `classic/html` | 34 | Converters by FQCN again; `%highlight` (#432) |
+| 11 | `classic/{joran,turbo,db,sift,selector,filter,boolex,log4j,layout,encoder}` | 42 | Joran actions are registered by class; `ReconfigureOnChange*` call into the Android layer |
+| 12 | `classic/net` (+ `server`) | 20 | Socket receivers that deserialize events; SMTP and SSL beans |
+| | **Tier D — hot path and binding (M2.5)** | | |
+| 13 | `classic` root | 7 | `Logger`, `LoggerContext`, `PatternLayout`: the hottest code and the highest fan-in from apps. `LogCallBenchmark.disabledLevel` and `GetLoggerBenchmark` guard it |
+| 14 | `org.slf4j.impl` | 5 | SLF4J finds these by exact name: `LoggerServiceProvider` through `ServiceLoader`, `StaticLoggerBinder` for 1.7 clients (`getSingleton()`, `REQUESTED_API_VERSION`). Shapes must not change (R1) |
+
+After each tier: compare the benchmarks with the committed baseline, and publish a snapshot for
+real-world exposure.
+
+**M2.6 — idiom pass.** Once platform types are gone end to end, tighten nullability where the
+call graph proves it, and review the API dump as a whole for anything worth a deliberate,
+deprecated-first change. Optionally begin converting tests.
+
+### 3.7 Per-file checklist
+
+Each batch PR confirms these for every converted file.
+
+**Joran and XML configuration** (anything configurable from `logback.xml`):
+
+- [ ] Each configurable property compiles to the same `getX()`/`setX(T)` (or `isX()`) as
+      before. Primitives stay primitives (`Int`, not `Integer`); watch `is`-prefixed names.
+- [ ] Adder methods (`addAppender`, `addFilter`, …) keep their names and are not turned into
+      properties.
+- [ ] The public no-arg constructor is still there.
+- [ ] The class keeps its fully qualified name. Configurations, converter maps, action
+      registries and `consumer-rules.pro` all refer to classes by string.
+- [ ] `logback.xsd` still describes the element (`LogbackSchemaTest`, R3).
+
+**Java interop:**
+
+- [ ] Statics: `companion object` with `@JvmStatic` methods and `@JvmField` or `const` fields,
+      so Java call sites compile unchanged.
+- [ ] Package-private members used by same-package tests: `internal`, with `@JvmName` where
+      Kotlin would mangle the name.
+- [ ] Single-method interfaces implemented from Java: `fun interface`.
+- [ ] Checked exceptions in the Java signature: `@Throws`.
+- [ ] `open` wherever the Java class or member could be overridden. Appender, layout, encoder,
+      filter and converter bases are extended by users.
+- [ ] `explicitApi()` is satisfied without widening visibility.
+- [ ] The API dump is unchanged, or each difference is explained in the PR.
+
+**Serialization** (`classic/spi`, `core/net`, and the few `Serializable` classes elsewhere):
+
+- [ ] `serialVersionUID` has the same value.
+- [ ] `readObject`, `writeObject` and `readResolve` keep their exact private signatures.
+- [ ] Field names, order and types are unchanged.
+
+**Concurrency:**
+
+- [ ] `synchronized` methods → `@Synchronized`; `synchronized (x)` blocks → `synchronized(x) {}`
+      on the same monitor.
+- [ ] `volatile` → `@Volatile`.
+- [ ] `wait`/`notify` on `this`: restructured onto an explicit lock in a Java commit first.
+- [ ] Interrupt handling is unchanged (`AsyncAppenderBase`).
+
+**Nullability:**
+
+- [ ] Public parameters and returns are nullable unless the Java code rejected null.
+- [ ] No `!!`; no `lateinit` on a property Joran sets.
+
+**Hygiene:**
+
+- [ ] The license header is carried over, and Javadoc becomes KDoc.
+- [ ] `verifyCoverage` passes for both flavors with no new exclusion.
+- [ ] The commit message records the Java blob SHA of each replaced file.
+
+## 4. Compatibility
+
+- **Both artifacts.** Every batch builds, tests and holds 100% coverage on `jdk8` (Java 8
+  bytecode, minSdk 21) and `jdk11` (Java 11 bytecode, minSdk 26). The benchmarks run against
+  both.
+- **Public API.** The aim is that no Java consumer recompiles: the API dump (§3.3) does not
+  change across Tiers A–D. Anything that has to change gets a `@Deprecated` transition
+  (`docs/PLAN.md` §2) and is deferred to M2.6.
+- **Kotlin consumers.** The library publishes Kotlin 2.3 metadata and depends on
+  `kotlin-stdlib` 2.3.x, so apps need a Kotlin 2.2 or newer compiler. As more classes become
+  Kotlin this constraint covers more of the API; raising the pin stays a deliberate change.
+- **Existing configurations.** Unchanged: class names, property names and `logback.xsd` do not
+  move.
+- **R8.** `consumer-rules.pro` keeps `ch.qos.logback.**` by name, which is language-neutral.
+  M1.3 (#344, #352) is the standing check that minified builds work; R7 has no automated
+  minified-build test yet, which matters more once Kotlin metadata and intrinsics are
+  everywhere.
+- **Size.** Converted classes add Kotlin metadata and intrinsic calls. The benchmark baseline
+  records each AAR's size; nothing measures the effect on a minified app (open question 4).
+
+## 5. Decisions already made
+
+1. **Convert the whole port, not only the Android layer.** Stopping at the Android layer leaves
+   98% of the code under the Java 8 syntax floor and two languages in every change; converting
+   only some packages keeps both costs and loses upstream diffability anyway. Upstream 1.2.x is
+   end-of-life, so what is given up is small. The reason is maintainability and one source
+   tree across two bytecode floors, not speed (§1).
+2. **`kotlin-stdlib` is an accepted runtime dependency**, and the only Kotlin one
+   (`docs/PLAN.md` §2; ships from 4.0.0).
+3. **The performance baseline is taken before any core file converts** (M0.9, #518), and
+   allocations per call are a gate on every batch.
+4. **Behavior first, idiom second**: two commits per batch, and idiom-driven API changes wait
+   for M2.6.
+5. **Tests stay Java** until the sources are done.
+6. **CI is GitHub Actions only.** CircleCI and Codacy, which an earlier draft of this document
+   waited on, are gone (#411, #436).
+
+## 6. Open questions
+
+All for the maintainer.
+
+1. **The upstream-parity constraint.** `docs/PLAN.md` §2 and `.github/copilot-instructions.md`
+   both tell contributors and reviewers to keep ported classes close to upstream. What should
+   they say once conversion starts — parity of names and behavior only? Settle before M2.2.
+2. **Versioning.** 4.0.0 (M0.8) is not released yet. Does the core conversion ship inside 4.0.0,
+   in 4.x minors if the API dump holds (the design's assumption), or as 5.0.0?
+3. **Open bugs in packages about to convert.** M1.2 (#135, #371) is in `core/rolling`, and M1.1
+   (#366, #223) touches `core/util`. Converting around an open defect makes it older. Fix them
+   in Java first, as §3.1 says, or accept converting first?
+4. **On-device and size checks.** The benchmarks run on HotSpot, and nothing measures a
+   minified app's size. Add a Jetpack Microbenchmark run on a reference device and an R8 size
+   check before Tier D, or accept the JVM numbers? If a device: which one?
+5. **Which API-dump tool** (§3.3) — decided in M2.1 by what works with two flavors.
+6. **Test conversion.** Convert the 577 Java tests in M2.6, or keep them Java indefinitely?
+
+## 7. Tests
+
+- Behavior: the existing unit tests on both flavors (`testJdk11DebugUnitTest`,
+  `testJdk8DebugUnitTest`), unchanged, with `verifyCoverage` at 100%.
+- Public API (R10): the committed API dump and its CI check, added in M2.1;
+  `JavaApiSignaturesTest` for the Android layer.
+- Configuration by reflection: `ContextInitializerTest`, the Joran tests, `LogbackSchemaTest`.
+- SLF4J binding (R1): `InitializationOutputTest`, `RecursiveInitializationTest`.
+- Serialization: `HardenedObjectInputStreamTest`, `SocketAppenderMessageLossTest`,
+  `ServerSocketReceiverTest`; batch 7 adds a test that deserializes bytes written by the
+  unconverted classes.
+- Performance (R9): the `:benchmarks` JMH suite, `benchmarks/baseline/`, CI "Benchmarks".
+- Consumers (R8): CI "Test App", and "Verify bytecode targets".
+
+## 8. Risks
+
+| Risk | Likelihood | Impact | Mitigation |
+|---|---|---|---|
+| Joran silently stops setting a property (the configuration parses, the value is ignored) | Medium | High | §3.7 checklist; the Java tests; per converted bean, a test that every XML attribute lands on it |
+| `NullPointerException` from over-tightened nullability | Medium | High | §3.1 policy; snapshots after each tier |
+| Public API drifts and breaks Java consumers | Medium | High | API dump gate (M2.1) |
+| A hot path gets slower or allocates more | Medium | Medium | Benchmarks on every batch, allocation gate, comparison with the baseline per tier; hot path converted last |
+| Coverage gate fails on Kotlin-generated branches | High | Low | Budgeted per batch (§3.3); tests or simpler code, no exclusions |
+| Serialized streams stop being readable between versions | Low | Medium | §3.7 serialization items; golden-bytes test in batch 7 |
+| A minified app breaks or grows | Low | Medium | M1.3; open question 4 |
+| Timing-sensitive tests erode trust in green CI | Medium | Medium | The test-retry plugin already retries failed tests only; de-flaking stays its own commit |
+| Toolchain churn mid-migration (Kotlin plugin, AGP) | Medium | Low | Dependabot PRs merge between batches, not during one; the published Kotlin level is pinned separately from the plugin |

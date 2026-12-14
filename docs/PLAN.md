@@ -76,6 +76,23 @@ the earlier PR or fix what remains.
 - ⬜ **M1.3 Minified release builds.** #344 (`DateTokenConverter` not found), #352 (release-only
   exception in a Compose app). Related: M0.2 — `consumer-rules.pro` already cites both.
 
+### Phase 2 — Kotlin migration of the core
+
+Design: [`docs/design/kotlin-migration/SPEC.md`](design/kotlin-migration/SPEC.md) (draft; its
+open questions are answered before M2.2 starts). Each milestone below is several pull requests,
+one per batch in the spec's §3.6. Measured against the M0.9 baseline throughout.
+
+- ⬜ **M2.1 Migration guardrails.** A committed dump of the public API of both artifacts with a
+  CI check, and a Kotlin style gate.
+- ⬜ **M2.2 Core leaves.** `core/util`, the small `core` packages, `core/status`, `core/spi`,
+  `core/pattern` (batches 1–4).
+- ⬜ **M2.3 Core engine.** `core` root, `core/rolling`, `core/net`, `core/joran`, `core/sift`
+  (batches 5–8).
+- ⬜ **M2.4 Classic.** `classic/spi`, `classic/util`, `classic/pattern`, the small `classic`
+  packages, `classic/net` (batches 9–12).
+- ⬜ **M2.5 Hot path and SLF4J binding.** `classic` root, `org.slf4j.impl` (batches 13–14).
+- ⬜ **M2.6 Idiom pass.** Tighten nullability; review the API as a whole.
+
 Later phases are not planned yet. Add them here — with a design spec in `docs/design/` first
 for anything larger than a fix.
 
@@ -97,3 +114,4 @@ for anything larger than a fix.
 | R7 | Works in R8/ProGuard-minified release builds | M0.2, M1.3 | `consumer-rules.pro`; no automated minified-build test yet | 🔶 |
 | R8 | Both artifacts build and pass tests at their own floor | M0.1 | CI `testJdk11DebugUnitTest`, `testJdk8DebugUnitTest`, logback-test-app | ✅ |
 | R9 | Hot-path cost (time and allocations per call) is measured, and a change that raises allocations is caught | M0.9 | `:benchmarks` JMH suite, `benchmarks/baseline/`, CI `Benchmarks` (label `run-benchmarks`) | ✅ |
+| R10 | The public Java API stays binary-compatible while the port is converted to Kotlin | M2.1–M2.6 | API dump check (added by M2.1); `JavaApiSignaturesTest` for the Android layer | ⬜ |
