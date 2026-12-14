@@ -151,7 +151,7 @@ _Gradle_ **snapshot (unstable)**
 
 ```groovy
 repositories {
-  maven { url 'https://oss.sonatype.org/content/repositories/snapshots' }
+  maven { url 'https://central.sonatype.com/repository/maven-snapshots/' }
 }
 
 dependencies {
@@ -185,22 +185,19 @@ The file is output to:
    signing.keyId=
    # password for key (can be empty if key has no password)
    signing.password=
-   # path to secring.gpg file from `gpg --keyring secring.gpg --export-secret-keys > ~/.gnupg/secring.gpg`
-   signing.secretKeyRingFile=/Users/tony/.gnupg/secring.gpg
-   # OSS sonatype username at https://issues.sonatype.org
+   # Central Portal user token (https://central.sonatype.com/account > Generate User Token)
    ossrhUsername=
-   # OSS sonatype password at https://issues.sonatype.org
    ossrhPassword=
-   # profile ID from https://oss.sonatype.org/#stagingProfiles (select profile, and copy profile ID from hash in address bar)
    sonatypeStagingProfileId=b2413418ab44f
    ```
 
-2. Set the release version in `gradle.properties` (drop the `-SNAPSHOT` suffix).
-3. Build, sign, and upload to a Sonatype staging repository:
+2. On an up-to-date `main` with a clean working tree, run:
 
    ```sh
-   ./gradlew publishToSonatype closeAndReleaseSonatypeStagingRepository
+   scripts/release.sh
    ```
 
-4. Tag the release and bump `gradle.properties` back to the next `-SNAPSHOT` version.
-5. Confirm the artifacts were uploaded in https://repo1.maven.org/maven2/com/github/tony19/logback-android/3.0.0/.
+   It releases the version in `gradle.properties` without its `-SNAPSHOT` suffix, or the version given as its argument (e.g. `scripts/release.sh 4.0.0`). It sets that version in `gradle.properties` and this README, publishes both artifacts to Maven Central, commits and tags `v_<version>`, bumps to the next `-SNAPSHOT` version, and asks before pushing. Run it with `DRY_RUN=1` first to see the steps without publishing or committing.
+
+3. Publish the GitHub release for the new tag, with the release notes.
+4. Confirm the artifacts appear in https://repo1.maven.org/maven2/com/github/tony19/logback-android/3.0.0/.
