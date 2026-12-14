@@ -57,6 +57,12 @@ named set of them). When one ships, tick it here and in §4 in the same PR.
   minSdk/Java floors and the `-jdk8` artifact (M0.1), `kotlin-stdlib` as a runtime dependency,
   and the Android-layer API changes (#391, #420). Release notes go with the GitHub release.
 
+- ✅ **M0.9 Performance baseline.** JMH benchmarks of the log-call, logger-lookup,
+  configuration and rolling-file paths (`benchmarks/`); a committed baseline for both
+  artifacts; an A/B script and a label-triggered CI workflow that fail a change that
+  allocates more per call. Taken before the Kotlin migration of the core (#389) so that the
+  migration has something to be measured against. #518
+
 ### Phase 1 — Close the open-issue backlog
 
 Each of these issues is older than a merged fix in the same area. The milestone is to
@@ -90,3 +96,4 @@ for anything larger than a fix.
 | R6 | No disk reads on the main thread during initialization | M0.4 | `Issue383StrictModeTest` | ✅ |
 | R7 | Works in R8/ProGuard-minified release builds | M0.2, M1.3 | `consumer-rules.pro`; no automated minified-build test yet | 🔶 |
 | R8 | Both artifacts build and pass tests at their own floor | M0.1 | CI `testJdk11DebugUnitTest`, `testJdk8DebugUnitTest`, logback-test-app | ✅ |
+| R9 | Hot-path cost (time and allocations per call) is measured, and a change that raises allocations is caught | M0.9 | `:benchmarks` JMH suite, `benchmarks/baseline/`, CI `Benchmarks` (label `run-benchmarks`) | ✅ |
