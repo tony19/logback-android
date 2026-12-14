@@ -18,7 +18,12 @@ releases.
   `logback-android-jdk8` (Java 8, minSdk 21). Code targets the lower floor.
 - **Upstream parity.** Ported classes stay close to upstream logback in shape and naming, so
   fixes can move between the two. Deliberate divergence is commented at the site.
-- **No new runtime dependencies** beyond `slf4j-api`. Optional integrations are `compileOnly`.
+- **No new runtime dependencies** beyond `slf4j-api` and `kotlin-stdlib`. Optional
+  integrations are `compileOnly`. `kotlin-stdlib` came in with the Kotlin Android layer
+  (#388) and ships from 4.0.0. Its version is pinned by `coreLibrariesVersion` in
+  `logback-android/build.gradle` and raised on purpose, never by a Kotlin plugin bump. No
+  other Kotlin library (`kotlinx-*`, coroutines, serialization, reflection) goes on the runtime
+  classpath; Kotlin code uses only the standard library.
 - **Public API is a contract.** Breaking changes need a `@Deprecated` transition and a
   major version (`feat!:` / `build!:`).
 - **Configuration is untrusted input.** Bad XML produces a status message, not a crash.
@@ -48,6 +53,10 @@ named set of them). When one ships, tick it here and in §4 in the same PR.
 - ✅ **M0.6 Draft-aware CI and docs preview.** #474
 - 🔶 **M0.7 Agent-ready repository.** `docs/PLAN.md`, `docs/architecture/` with its check,
   `docs/design/`, and the `phase-start` / `architecture-sync` skills.
+- 🔶 **M0.8 4.0.0 release.** Major version for the breaking changes since 3.0.0: the
+  minSdk/Java floors and the `-jdk8` artifact (M0.1), `kotlin-stdlib` as a runtime dependency,
+  and the Android layer's API changes from the Kotlin conversion (#388). The changes and the
+  migration steps are in [`docs/releases/4.0.0.md`](releases/4.0.0.md).
 
 ### Phase 1 — Close the open-issue backlog
 
