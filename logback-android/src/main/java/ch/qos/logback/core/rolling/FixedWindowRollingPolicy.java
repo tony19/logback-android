@@ -53,6 +53,7 @@ public class FixedWindowRollingPolicy extends RollingPolicyBase {
     maxIndex = 7;
   }
 
+  @Override
   public void start() {
     util.setContext(this.context);
 
@@ -123,6 +124,7 @@ public class FixedWindowRollingPolicy extends RollingPolicyBase {
     return stemOfFileNamePattern.replace("%i", "%d{"+ZIP_ENTRY_DATE_PATTERN+"}");
   }
 
+  @Override
   public void rollover() throws RolloverFailure {
 
     // Inside this method it is guaranteed that the hereto active log file is
@@ -158,6 +160,9 @@ public class FixedWindowRollingPolicy extends RollingPolicyBase {
         compressor.compress(getActiveFileName(), fileNamePattern.convertInt(minIndex), null);
         break;
       case ZIP:
+      // javac gives every enum switch an implicit default; sharing ZIP's body
+      // keeps it from being a dead branch that no CompressionMode can reach
+      default:
         compressor.compress(getActiveFileName(), fileNamePattern.convertInt(minIndex), zipEntryFileNamePattern.convert(new Date()));
         break;
       }
@@ -167,6 +172,7 @@ public class FixedWindowRollingPolicy extends RollingPolicyBase {
   /**
    * Return the value of the parent's RawFile property.
    */
+  @Override
   public String getActiveFileName() {
     return getParentsRawFileProperty();
   }

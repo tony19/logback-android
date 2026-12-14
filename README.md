@@ -1,4 +1,4 @@
-# logback-android [![GitHub release](https://img.shields.io/github/release/tony19/logback-android.svg?maxAge=2592000)](https://github.com/tony19/logback-android/releases/) <a href="https://android-arsenal.com/api?level=9"><img alt="API" src="https://img.shields.io/badge/API-9%2B-brightgreen.svg?style=flat"/></a> [![Build](https://github.com/tony19/logback-android/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/tony19/logback-android/actions/workflows/build.yml) [![Codacy Badge](https://app.codacy.com/project/badge/Grade/4fc7dae87f034dd181e4228acec33221)](https://www.codacy.com/gh/tony19/logback-android/dashboard?utm_source=github.com&amp;utm_medium=referral&amp;utm_content=tony19/logback-android&amp;utm_campaign=Badge_Grade)
+# logback-android [![GitHub release](https://img.shields.io/github/release/tony19/logback-android.svg?maxAge=2592000)](https://github.com/tony19/logback-android/releases/) <a href="https://android-arsenal.com/api?level=21"><img alt="API" src="https://img.shields.io/badge/API-21%2B-brightgreen.svg?style=flat"/></a> [![Build](https://github.com/tony19/logback-android/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/tony19/logback-android/actions/workflows/build.yml) [![CodeQL](https://github.com/tony19/logback-android/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/tony19/logback-android/actions/workflows/codeql.yml)
 
 ## Overview
 
@@ -14,6 +14,17 @@
 See [Wiki](https://github.com/tony19/logback-android/wiki) for documentation.
 
 *For `logback-android@1.x`, see the [`1.x` branch](https://github.com/tony19/logback-android/tree/1.x).*
+
+## JDK-specific builds
+
+`logback-android` is published as JDK-specific artifacts instead of a single lowest-common-denominator build:
+
+| Artifact | Bytecode | minSdk |
+|---|---|---|
+| `com.github.tony19:logback-android` | Java 11 | 26 (Android 8.0) |
+| `com.github.tony19:logback-android-jdk8` | Java 8 | 21 (Android 5.0) |
+
+Use `logback-android` unless your app must support devices older than Android 8.0, in which case use `logback-android-jdk8`.
 
 ## Quick Start
 
@@ -140,12 +151,12 @@ _Gradle_ **snapshot (unstable)**
 
 ```groovy
 repositories {
-  maven { url 'https://oss.sonatype.org/content/repositories/snapshots' }
+  maven { url 'https://central.sonatype.com/repository/maven-snapshots/' }
 }
 
 dependencies {
   implementation 'org.slf4j:slf4j-api:2.0.7'
-  implementation 'com.github.tony19:logback-android:3.0.1-SNAPSHOT'
+  implementation 'com.github.tony19:logback-android:4.0.0-SNAPSHOT'
 }
 ```
 
@@ -174,22 +185,19 @@ The file is output to:
    signing.keyId=
    # password for key (can be empty if key has no password)
    signing.password=
-   # path to secring.gpg file from `gpg --keyring secring.gpg --export-secret-keys > ~/.gnupg/secring.gpg`
-   signing.secretKeyRingFile=/Users/tony/.gnupg/secring.gpg
-   # OSS sonatype username at https://issues.sonatype.org
+   # Central Portal user token (https://central.sonatype.com/account > Generate User Token)
    ossrhUsername=
-   # OSS sonatype password at https://issues.sonatype.org
    ossrhPassword=
-   # profile ID from https://oss.sonatype.org/#stagingProfiles (select profile, and copy profile ID from hash in address bar)
    sonatypeStagingProfileId=b2413418ab44f
    ```
 
-2. Set the release version in `gradle.properties` (drop the `-SNAPSHOT` suffix).
-3. Build, sign, and upload to a Sonatype staging repository:
+2. On an up-to-date `main` with a clean working tree, run:
 
    ```sh
-   ./gradlew publishToSonatype closeAndReleaseSonatypeStagingRepository
+   scripts/release.sh
    ```
 
-4. Tag the release and bump `gradle.properties` back to the next `-SNAPSHOT` version.
-5. Confirm the artifacts were uploaded in https://repo1.maven.org/maven2/com/github/tony19/logback-android/3.0.0/.
+   It releases the version in `gradle.properties` without its `-SNAPSHOT` suffix, or the version given as its argument (e.g. `scripts/release.sh 4.0.0`). It sets that version in `gradle.properties` and this README, publishes both artifacts to Maven Central, commits and tags `v_<version>`, bumps to the next `-SNAPSHOT` version, and asks before pushing. Run it with `DRY_RUN=1` first to see the steps without publishing or committing.
+
+3. Publish the GitHub release for the new tag, with the release notes.
+4. Confirm the artifacts appear in https://repo1.maven.org/maven2/com/github/tony19/logback-android/3.0.0/.

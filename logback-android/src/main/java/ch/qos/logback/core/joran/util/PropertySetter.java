@@ -182,12 +182,10 @@ public class PropertySetter extends ContextAwareBase {
         return AggregationType.NOT_FOUND;
       case AS_BASIC_PROPERTY:
         return AggregationType.AS_BASIC_PROPERTY_COLLECTION;
-      case AS_COMPLEX_PROPERTY:
+      default:
+        // AS_COMPLEX_PROPERTY: computeRawAggregationType() never returns a
+        // *_COLLECTION type
         return AggregationType.AS_COMPLEX_PROPERTY_COLLECTION;
-      case AS_BASIC_PROPERTY_COLLECTION:
-      case AS_COMPLEX_PROPERTY_COLLECTION:
-        addError("Unexpected AggregationType " + type);
-        break;
       }
     }
 
@@ -253,14 +251,10 @@ public class PropertySetter extends ContextAwareBase {
     // checking for constructors would be more elegant, but in
     // classes without any declared constructors, Class.getConstructor()
     // returns null.
-    Object o;
     try {
-      o = clazz.getDeclaredConstructor().newInstance();
-      if (o != null) {
-        return true;
-      } else {
-        return false;
-      }
+      // newInstance() either returns a non-null instance or throws
+      clazz.getDeclaredConstructor().newInstance();
+      return true;
     } catch (InstantiationException e) {
       return false;
     } catch (IllegalAccessException e) {
@@ -281,8 +275,7 @@ public class PropertySetter extends ContextAwareBase {
     // first let us use the addXXX method
     if (adderMethod != null) {
       Class<?>[] paramTypes = adderMethod.getParameterTypes();
-      if (!isSanityCheckSuccessful(name, adderMethod, paramTypes,
-          complexProperty)) {
+      if (!isSanityCheckSuccessful(name, paramTypes, complexProperty)) {
         return;
       }
       invokeMethodWithSingleParameterOnThisObject(adderMethod, complexProperty);
@@ -319,7 +312,7 @@ public class PropertySetter extends ContextAwareBase {
     }
 
     Class<?>[] paramTypes = adderMethod.getParameterTypes();
-    isSanityCheckSuccessful(name, adderMethod, paramTypes, strValue);
+    isSanityCheckSuccessful(name, paramTypes, strValue);
 
     Object arg;
     try {
@@ -355,7 +348,7 @@ public class PropertySetter extends ContextAwareBase {
 
     Class<?>[] paramTypes = setter.getParameterTypes();
 
-    if (!isSanityCheckSuccessful(name, setter, paramTypes, complexProperty)) {
+    if (!isSanityCheckSuccessful(name, paramTypes, complexProperty)) {
       return;
     }
     try {
@@ -367,8 +360,8 @@ public class PropertySetter extends ContextAwareBase {
     }
   }
 
-  private boolean isSanityCheckSuccessful(String name, Method method,
-      Class<?>[] params, Object complexProperty) {
+  private boolean isSanityCheckSuccessful(String name, Class<?>[] params,
+      Object complexProperty) {
     Class<?> ccc = complexProperty.getClass();
     if (params.length != 1) {
       addError("Wrong number of parameters in setter method for property ["
@@ -442,7 +435,7 @@ public class PropertySetter extends ContextAwareBase {
     return relevantMethod;
   }
 
-  <T extends Annotation> T getAnnotation(String name, Class<T> annonationClass,
+  <T extends Annotation> T getAnnotation(Class<T> annonationClass,
       Method relevantMethod) {
 
     if (relevantMethod != null) {
@@ -453,15 +446,14 @@ public class PropertySetter extends ContextAwareBase {
   }
 
   Class<?> getDefaultClassNameByAnnonation(String name, Method relevantMethod) {
-    DefaultClass defaultClassAnnon = getAnnotation(name, DefaultClass.class,
-        relevantMethod);
+    DefaultClass defaultClassAnnon = getAnnotation(DefaultClass.class, relevantMethod);
     if (defaultClassAnnon != null) {
       return defaultClassAnnon.value();
     }
     return null;
   }
 
-  Class<?> getByConcreteType(String name, Method relevantMethod) {
+  Class<?> getByConcreteType(Method relevantMethod) {
 
     Class<?> paramType = getParameterClassForMethod(relevantMethod);
     if (paramType == null) {
@@ -494,7 +486,7 @@ public class PropertySetter extends ContextAwareBase {
     if (byAnnotation != null) {
       return byAnnotation;
     }
-    return getByConcreteType(name, relevantMethod);
+    return getByConcreteType(relevantMethod);
   }
 
 }

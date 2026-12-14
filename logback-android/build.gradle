@@ -1,40 +1,101 @@
 apply plugin: 'com.android.library'
+// Compiles src/main/kotlin and src/test/kotlin. Applied as the standalone
+// plugin (AGP's built-in Kotlin support is opted out in gradle.properties)
+// because this project needs per-flavor Kotlin bytecode targets; see the
+// afterEvaluate block below.
+apply plugin: 'org.jetbrains.kotlin.android'
 apply plugin: 'org.gradle.test-retry'
+// Unit-test coverage; see the coverage tasks at the end of this file.
+apply plugin: 'jacoco'
+
+kotlin {
+    // Library mode: every public declaration in the Kotlin sources must
+    // state its visibility and types deliberately.
+    explicitApi()
+
+    // Decouple what we publish from the Kotlin Gradle plugin version in the
+    // root build.gradle: consumers get kotlin-stdlib 2.3.x (not the plugin's
+    // version) and Kotlin 2.3 metadata. Compilers read metadata one version
+    // ahead, so apps on a Kotlin 2.2+ compiler can still use this library.
+    // Raise these deliberately, not via plugin bumps.
+    coreLibrariesVersion = '2.3.21'
+    compilerOptions {
+        apiVersion = org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_3
+        languageVersion = org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_3
+    }
+}
 
 android {
     namespace 'com.github.tony19.logback.android'
-    compileSdkVersion 31
-    buildToolsVersion '30.0.3'
-
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_7
-        targetCompatibility JavaVersion.VERSION_1_7
-    }
+    compileSdk = 35
 
     defaultConfig {
-        minSdkVersion 9
-        targetSdkVersion 31
-        versionCode VERSION_CODE.toInteger()
-        versionName VERSION_NAME
+        // packaged into the AAR and applied to consuming apps automatically;
+        // logback-android is configured reflectively (from logback.xml), so
+        // consumers' R8 builds break without these rules (issues #378, #380)
+        consumerProguardFiles 'consumer-rules.pro'
     }
+
+    // JDK-specific builds: each flavor pins a Java bytecode target and the
+    // matching Android runtime floor, published as separate artifacts:
+    //
+    //   jdk11 -> logback-android      (Java 11 bytecode, minSdk 26)
+    //   jdk8  -> logback-android-jdk8 (Java 8 bytecode, minSdk 21)
+    flavorDimensions = ['jdk']
+    productFlavors {
+        jdk11 {
+            dimension = 'jdk'
+            minSdk = 26
+        }
+        jdk8 {
+            dimension = 'jdk'
+            minSdk = 21
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
+    }
+
+    buildFeatures {
+        // Disable build features that are otherwise enabled by default
+        // (moved here from the android.defaults.buildfeatures.* properties,
+        // which were removed in AGP 9)
+        resValues = false
+        shaders = false
+    }
+
     buildTypes {
         release {
             minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
         debug {
             debuggable true
+            // Records JaCoCo coverage of the debug unit tests, which the
+            // coverage gate at the end of this file checks.
+            enableUnitTestCoverage true
         }
     }
-    lintOptions {
-        checkAllWarnings true
-        lintConfig rootProject.file('gradle/lint.xml')
+    lint {
+        checkAllWarnings = true
+        lintConfig = rootProject.file('gradle/lint.xml')
+    }
+    testCoverage {
+        jacocoVersion = '0.8.15'
     }
     testOptions {
         unitTests {
             includeAndroidResources = true
 
             all {
+                jacoco {
+                    // Robolectric's sandbox classloader defines the classes
+                    // under test without a code-source location; record them.
+                    includeNoLocationClasses = true
+                    excludes = ['jdk.internal.*']
+                }
                 testLogging {
                     events 'failed'
                     showStackTraces = true
@@ -43,6 +104,94 @@ android {
             }
         }
     }
+    publishing {
+        singleVariant('jdk11Release') {
+            withSourcesJar()
+            withJavadocJar()
+        }
+        singleVariant('jdk8Release') {
+            withSourcesJar()
+            withJavadocJar()
+        }
+    }
+}
+
+// The published jdk8 classes compile to Java 8 bytecode; everything else
+// (jdk11 variants and all unit tests) compiles at Java 11. AGP 9 removed the
+// legacy variant API (android.libraryVariants), so match the jdk8 library
+// compile tasks by name instead; test compile tasks are excluded so tests
+// stay at Java 11. AGP applies compileOptions to the tasks from its own
+// afterEvaluate hook, so this override must be registered from a later
+// afterEvaluate to win. If AGP configured javac through options.release
+// (which takes precedence over source/targetCompatibility), override that
+// instead.
+afterEvaluate {
+    tasks.withType(JavaCompile).configureEach {
+        if (name.startsWith('compileJdk8') && !name.contains('Test')) {
+            if (options.release.present) {
+                options.release = 8
+            } else {
+                sourceCompatibility = JavaVersion.VERSION_1_8
+                targetCompatibility = JavaVersion.VERSION_1_8
+            }
+        }
+    }
+
+    // Keep the Kotlin bytecode targets in lockstep with javac above:
+    // Java 8 for the published jdk8 library classes, Java 11 for the
+    // jdk11 variants and all unit tests.
+    tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+        boolean isJdk8Library = name.startsWith('compileJdk8') && !name.contains('Test')
+        compilerOptions.jvmTarget = isJdk8Library
+                ? org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_1_8
+                : org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
+    }
+}
+
+// Coverage gate for the whole library, Java and Kotlin: the unit tests must
+// cover 100% of the lines and branches of every class, so that they pin the
+// behavior of every path. For each debug variant, coverageReport<Variant>
+// writes an HTML/XML report (scripts/coverage-gaps.py lists what it misses)
+// and coverageVerification<Variant> enforces the rule; verifyCoverage runs
+// both variants' checks.
+def libraryClasses = ['ch/qos/logback/**', 'org/slf4j/impl/**']
+def libraryCoverage = { JacocoReportBase task, String variant ->
+    def testTask = tasks.named("test${variant}UnitTest", Test)
+    task.dependsOn(testTask)
+    task.executionData.from(testTask.map { it.extensions.getByType(JacocoTaskExtension).destinationFile })
+    task.classDirectories.from(files(
+            tasks.named("compile${variant}Kotlin").flatMap { it.destinationDirectory },
+            tasks.named("compile${variant}JavaWithJavac").flatMap { it.destinationDirectory },
+    ).asFileTree.matching { include libraryClasses })
+    task.sourceDirectories.from(files('src/main/kotlin', 'src/main/java'))
+}
+def coverageVerifications = ['Jdk11Debug', 'Jdk8Debug'].collect { variant ->
+    tasks.register("coverageReport${variant}", JacocoReport) {
+        group = 'verification'
+        description = "Reports the ${variant} unit tests' coverage of the library."
+        libraryCoverage(it, variant)
+        reports {
+            html.required = true
+            xml.required = true
+        }
+    }
+    tasks.register("coverageVerification${variant}", JacocoCoverageVerification) {
+        group = 'verification'
+        description = "Fails unless the ${variant} unit tests cover every line and branch of the library."
+        libraryCoverage(it, variant)
+        violationRules {
+            rule {
+                element = 'CLASS'
+                limit { counter = 'LINE'; value = 'COVEREDRATIO'; minimum = 1.0 }
+                limit { counter = 'BRANCH'; value = 'COVEREDRATIO'; minimum = 1.0 }
+            }
+        }
+    }
+}
+tasks.register('verifyCoverage') {
+    group = 'verification'
+    description = 'Fails unless the unit tests cover every line and branch of the library.'
+    dependsOn coverageVerifications
 }
 
 dependencies {
@@ -52,17 +201,17 @@ dependencies {
     }
 
     testImplementation 'org.hamcrest:hamcrest-junit:2.0.0.0'
-    testImplementation 'org.robolectric:robolectric:4.14.1'
+    testImplementation 'org.robolectric:robolectric:4.18.1'
     // Mockito 5 uses the inline mock maker by default, which is required to
     // mock final/JDK classes on JDK 17+ (older versions fail with NPEs).
-    testImplementation 'org.mockito:mockito-core:5.14.2'
-    testImplementation 'joda-time:joda-time:2.12.5'
+    testImplementation 'org.mockito:mockito-core:5.25.0'
+    // Kotlin unit tests: kotlin.test assertions (versioned by the Kotlin
+    // plugin) and Mockito's Kotlin API
+    testImplementation 'org.jetbrains.kotlin:kotlin-test-junit'
+    testImplementation 'org.mockito.kotlin:mockito-kotlin:6.4.0'
+    testImplementation 'joda-time:joda-time:2.15.1'
 
-    // This dep is required when using Robolectric and targeting pre-21 SDKs.
-    // Otherwise, tests fail with java.lang.NoClassDefFoundError.
-    // https://github.com/robolectric/robolectric/issues/2562#issuecomment-263086503
-    testImplementation 'org.robolectric:android-all:13-robolectric-9030017'
-    testImplementation 'com.icegreen:greenmail:1.6.14'
+    testImplementation 'com.icegreen:greenmail:2.1.17'
     testImplementation 'dom4j:dom4j:1.6.1'
     testImplementation "org.slf4j:integration:2.0.0-alpha1" // don't seem to have any stable 2.x releases yet: https://mvnrepository.com/artifact/org.slf4j/integration
     testImplementation "org.slf4j:log4j-over-slf4j:${slf4jVersion}"
@@ -73,11 +222,15 @@ dependencies {
     }
     testImplementation project(path: ':logback-android')
 
-    compileOnly "org.slf4j:slf4j-api:${slf4jVersion}"
+    // 'api' so slf4j-api appears as a compile-scope dependency in the
+    // published POM; consumers previously had to add it by hand and got
+    // NoClassDefFoundError (SLF4JServiceProvider) when a transitive
+    // slf4j-api 1.x won dependency resolution instead (issue #359)
+    api "org.slf4j:slf4j-api:${slf4jVersion}"
 
     // For SMTPAppender
-    compileOnly 'com.sun.mail:android-mail:1.6.7'
-    compileOnly 'com.sun.mail:android-activation:1.6.7'
+    compileOnly 'com.sun.mail:android-mail:1.6.8'
+    compileOnly 'com.sun.mail:android-activation:1.6.8'
 }
 
 // Retry failed unit tests to absorb rare, timing-sensitive flakes in
@@ -98,10 +251,11 @@ allprojects {
         //options.compilerArgs << '-Xlint:deprecation'
         // Warn about unchecked usages
         options.compilerArgs << '-Xlint:unchecked'
-        // Don't warn about using source/target 1.6 option
+        // Don't warn about using older source/target options
         options.compilerArgs << '-Xlint:-options'
 
-        options.debug(['debugLevel': 'source,lines,vars'])
+        // CompileOptions.debug(Map) was removed in Gradle 9; use debugOptions
+        options.debugOptions.debugLevel = 'source,lines,vars'
         options.debug = VERSION_NAME.contains('SNAPSHOT')
     }
 
@@ -118,3 +272,7 @@ ext {
 }
 
 apply from: "${rootProject.projectDir}/gradle/publish-module.gradle"
+
+// Checkstyle + PMD static analysis (run on every PR by
+// .github/workflows/static-analysis.yml). No-op unless -PstaticAnalysis is set.
+apply from: "${rootProject.projectDir}/gradle/static-analysis.gradle"

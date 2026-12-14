@@ -83,12 +83,16 @@ public abstract class AbstractSocketAppender<E> extends AppenderBase<E>
   private Duration reconnectionDelay = new Duration(DEFAULT_RECONNECTION_DELAY);
   private int queueSize = DEFAULT_QUEUE_SIZE;
   private int acceptConnectionTimeout = DEFAULT_ACCEPT_CONNECTION_DELAY;
+  private int handshakeFailureDelay = DEFAULT_RECONNECTION_DELAY;
   private Duration eventDelayLimit = new Duration(DEFAULT_EVENT_DELAY_TIMEOUT);
   
+  private boolean lazyInit = false;
+
   private BlockingDeque<E> deque;
   private String peerId;
   private SocketConnector connector;
   private Future<?> task;
+  private boolean taskSubmitted = false;
 
   private volatile Socket socket;
 
@@ -110,6 +114,7 @@ public abstract class AbstractSocketAppender<E> extends AppenderBase<E>
   /**
    * {@inheritDoc}
    */
+  @Override
   public void start() {
     if (isStarted()) return;
     int errorCount = 0;
@@ -137,25 +142,26 @@ public abstract class AbstractSocketAppender<E> extends AppenderBase<E>
     }
 
     if (errorCount == 0) {
-      try {
-        address = InetAddress.getByName(remoteHost);
-      } catch (UnknownHostException ex) {
-        addError("unknown host: " + remoteHost);
-        errorCount++;
-      }
-    }
-
-    if (errorCount == 0) {
       deque = queueFactory.newLinkedBlockingDeque(queueSize);
       peerId = "remote peer " + remoteHost + ":" + port + ": ";
-      connector = createConnector(address, port, 0, reconnectionDelay.getMilliseconds());
-      task = getContext().getScheduledExecutorService().submit(new Runnable() {
-        public void run() {
-          connectSocketAndDispatchEvents();
-        }
-      });
+      // defer the dispatch task (and the host-name resolution it performs)
+      // until the first log event when lazy (issue #341)
+      if (!lazyInit) {
+        submitDispatchTask();
+      }
       super.start();
     }
+  }
+
+  private synchronized void submitDispatchTask() {
+    if (taskSubmitted) return;
+    taskSubmitted = true;
+    task = getContext().getScheduledExecutorService().submit(new Runnable() {
+      @Override
+      public void run() {
+        resolveHostAndDispatchEvents();
+      }
+    });
   }
 
   /**
@@ -165,7 +171,9 @@ public abstract class AbstractSocketAppender<E> extends AppenderBase<E>
   public void stop() {
     if (!isStarted()) return;
     CloseUtil.closeQuietly(socket);
-    task.cancel(true);
+    if (task != null) {
+      task.cancel(true);
+    }
     super.stop();
   }
 
@@ -175,6 +183,7 @@ public abstract class AbstractSocketAppender<E> extends AppenderBase<E>
   @Override
   protected void append(E event) {
     if (event == null || !isStarted()) return;
+    submitDispatchTask();
 
     try {
       final boolean inserted = deque.offer(event, eventDelayLimit.getMilliseconds(), TimeUnit.MILLISECONDS);
@@ -186,16 +195,57 @@ public abstract class AbstractSocketAppender<E> extends AppenderBase<E>
     }
   }
 
+  private void resolveHostAndDispatchEvents() {
+    // Resolve the host name in the background task rather than in start()
+    // (issue #65): resolution does a network lookup, which must not run on
+    // the thread that initializes logging (often the main thread), and a
+    // device that is offline at startup would otherwise permanently disable
+    // this appender. Retry with the reconnection delay until resolved.
+    try {
+      while (!resolveRemoteHost()) {
+        long delayMs = getReconnectionDelayMillis();
+        if (delayMs <= 0) {
+          addError(peerId + "gave up resolving host (reconnectionDelay is zero)");
+          return;
+        }
+        Thread.sleep(delayMs);
+      }
+    } catch (InterruptedException ex) {
+      addInfo("shutting down before host resolution completed");
+      return;
+    }
+    connector = createConnector(address, port, 0, getReconnectionDelayMillis());
+    connectSocketAndDispatchEvents();
+  }
+
+  private long getReconnectionDelayMillis() {
+    return (reconnectionDelay != null) ? reconnectionDelay.getMilliseconds() : 0;
+  }
+
+  private boolean resolveRemoteHost() {
+    try {
+      address = InetAddress.getByName(remoteHost);
+      return true;
+    } catch (UnknownHostException ex) {
+      addWarn(peerId + "unknown host: " + remoteHost + " (will retry)");
+      return false;
+    }
+  }
+
   private void connectSocketAndDispatchEvents() {
     try {
       while (socketConnectionCouldBeEstablished()) {
         try {
           ObjectWriter objectWriter = createObjectWriterForSocket();
           addInfo(peerId + "connection established");
-          dispatchEvents(objectWriter);
+          // ends only by an IOException (connection lost) or an
+          // InterruptedException (appender stopped)
+          while (true) {
+            dispatchEvent(objectWriter);
+          }
         } catch (javax.net.ssl.SSLHandshakeException she) {
           // FIXME
-          Thread.sleep(DEFAULT_RECONNECTION_DELAY);
+          Thread.sleep(handshakeFailureDelay);
         } catch (IOException ex) {
           addInfo(peerId + "connection failed: " + ex);
         } finally {
@@ -228,17 +278,15 @@ public abstract class AbstractSocketAppender<E> extends AppenderBase<E>
     return connector;
   }
 
-  private void dispatchEvents(ObjectWriter objectWriter) throws InterruptedException, IOException {
-    while (true) {
-      E event = deque.takeFirst();
-      postProcessEvent(event);
-      Serializable serializableEvent = getPST().transform(event);
-      try {
-        objectWriter.write(serializableEvent);
-      } catch (IOException e) {
-        tryReAddingEventToFrontOfQueue(event);
-        throw e;
-      }
+  private void dispatchEvent(ObjectWriter objectWriter) throws InterruptedException, IOException {
+    E event = deque.takeFirst();
+    postProcessEvent(event);
+    Serializable serializableEvent = getPST().transform(event);
+    try {
+      objectWriter.write(serializableEvent);
+    } catch (IOException e) {
+      tryReAddingEventToFrontOfQueue(event);
+      throw e;
     }
   }
 
@@ -252,6 +300,7 @@ public abstract class AbstractSocketAppender<E> extends AppenderBase<E>
   /**
    * {@inheritDoc}
    */
+  @Override
   public void connectionFailed(SocketConnector connector, Exception ex) {
     if (ex instanceof InterruptedException) {
       addInfo("connector interrupted");
@@ -303,6 +352,26 @@ public abstract class AbstractSocketAppender<E> extends AppenderBase<E>
    * @return transformer object
    */
   protected abstract PreSerializationTransformer<E> getPST();
+
+  /**
+   * Gets the enable status of lazy initialization of the socket connection
+   *
+   * @return true if enabled; false otherwise
+   */
+  public boolean getLazy() {
+    return lazyInit;
+  }
+
+  /**
+   * Enables/disables lazy initialization of the socket connection. This
+   * defers the host-name resolution and connection until the first
+   * outgoing message (issue #341).
+   *
+   * @param enable true to enable lazy initialization; false otherwise
+   */
+  public void setLazy(boolean enable) {
+    lazyInit = enable;
+  }
 
   /**
    * The <b>RemoteHost</b> property takes the name of of the host where a corresponding server is running.
@@ -412,6 +481,19 @@ public abstract class AbstractSocketAppender<E> extends AppenderBase<E>
    */
   void setAcceptConnectionTimeout(int acceptConnectionTimeout) {
     this.acceptConnectionTimeout = acceptConnectionTimeout;
+  }
+
+  /**
+   * Sets how long to wait before reconnecting after the SSL handshake with
+   * the remote peer failed (default {@link #DEFAULT_RECONNECTION_DELAY}).
+   * <p>
+   * This property is configurable only to support instrumentation for unit
+   * testing.
+   *
+   * @param handshakeFailureDelay delay in milliseconds
+   */
+  void setHandshakeFailureDelay(int handshakeFailureDelay) {
+    this.handshakeFailureDelay = handshakeFailureDelay;
   }
 
 }

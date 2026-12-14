@@ -69,6 +69,7 @@ public class OutputStreamAppender<E> extends UnsynchronizedAppenderBase<E> {
    * Checks that requires parameters are set and if everything is in order,
    * activates this appender.
    */
+  @Override
   public void start() {
     int errors = 0;
     if (this.encoder == null) {
@@ -114,6 +115,7 @@ public class OutputStreamAppender<E> extends UnsynchronizedAppenderBase<E> {
    * <p>
    * Stopped appenders cannot be reused.
    */
+  @Override
   public void stop() {
     lock.lock();
     try {
@@ -201,7 +203,8 @@ public class OutputStreamAppender<E> extends UnsynchronizedAppenderBase<E> {
     writeBytes(byteArray);
   }
 
-  private void writeBytes(byte[] byteArray) throws IOException {
+  // package-private for FileAppender's prudent path, which encodes the event itself
+  void writeBytes(byte[] byteArray) throws IOException {
     if (byteArray == null || byteArray.length == 0) {
       return;
     }
@@ -239,8 +242,7 @@ public class OutputStreamAppender<E> extends UnsynchronizedAppenderBase<E> {
       // are writing. It also prevents multiple threads from entering the same
       // converter. Converters assume that they are in a synchronized block.
       //lock.lock();
-      byte[] byteArray = this.encoder.encode(event);
-      writeBytes(byteArray);
+      writeOut(event);
 
     } catch (IOException ioe) {
       // as soon as an exception occurs, move to non-started state

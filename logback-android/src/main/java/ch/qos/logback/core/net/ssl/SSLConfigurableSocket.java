@@ -15,7 +15,7 @@
  */
 package ch.qos.logback.core.net.ssl;
 
-import android.annotation.TargetApi;
+import android.os.Build;
 
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
@@ -34,46 +34,70 @@ public class SSLConfigurableSocket implements SSLConfigurable {
     this.delegate = delegate;
   }
 
+  @Override
   public String[] getDefaultProtocols() {
     return delegate.getEnabledProtocols();
   }
 
+  @Override
   public String[] getSupportedProtocols() {
     return delegate.getSupportedProtocols();
   }
 
+  @Override
   public void setEnabledProtocols(String[] protocols) {
     delegate.setEnabledProtocols(protocols);
   }
 
+  @Override
   public String[] getDefaultCipherSuites() {
     return delegate.getEnabledCipherSuites();
   }
 
+  @Override
   public String[] getSupportedCipherSuites() {
     return delegate.getSupportedCipherSuites();
   }
 
+  @Override
   public void setEnabledCipherSuites(String[] suites) {
     delegate.setEnabledCipherSuites(suites);
   }
 
+  @Override
   public void setNeedClientAuth(boolean state) {
     delegate.setNeedClientAuth(state);
   }
 
+  @Override
   public void setWantClientAuth(boolean state) {
     delegate.setWantClientAuth(state);
   }
 
-  @TargetApi(24)
   @Override
   public void setHostnameVerification(boolean hostnameVerification) {
-    if (!hostnameVerification) {
-      return;
+    applyHostnameVerification(delegate, hostnameVerification);
+  }
+
+  /**
+   * Makes the socket verify that the server's certificate matches its hostname.
+   * <p>
+   * This returns the socket so that a caller can return the result: CodeQL's
+   * java/unsafe-cert-trust query only sees hostname verification when
+   * {@code setSSLParameters()} is called in the method the socket flows through.
+   *
+   * @param socket the socket to configure
+   * @param hostnameVerification whether to verify the server's hostname
+   * @return {@code socket}
+   */
+  static SSLSocket applyHostnameVerification(SSLSocket socket, boolean hostnameVerification) {
+    // SSLParameters.setEndpointIdentificationAlgorithm() is API 24+; below
+    // that, SSLParametersConfiguration warns that the hostname is not verified
+    if (hostnameVerification && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+      SSLParameters sslParameters = socket.getSSLParameters();
+      sslParameters.setEndpointIdentificationAlgorithm("HTTPS");
+      socket.setSSLParameters(sslParameters);
     }
-    SSLParameters sslParameters = delegate.getSSLParameters();
-    sslParameters.setEndpointIdentificationAlgorithm("HTTPS");
-    delegate.setSSLParameters(sslParameters);
+    return socket;
   }
 }

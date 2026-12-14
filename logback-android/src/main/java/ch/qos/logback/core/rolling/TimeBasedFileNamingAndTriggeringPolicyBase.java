@@ -45,10 +45,12 @@ abstract public class TimeBasedFileNamingAndTriggeringPolicyBase<E> extends
 
   protected boolean errorFree = true;
 
+  @Override
   public boolean isStarted() {
     return started;
   }
 
+  @Override
   public void start() {
     DateTokenConverter<Object> dtc = tbrp.fileNamePattern.getPrimaryDateTokenConverter();
     if (dtc == null) {
@@ -76,16 +78,32 @@ abstract public class TimeBasedFileNamingAndTriggeringPolicyBase<E> extends
 
     setDateInCurrentPeriod(new Date(getCurrentTime()));
     if (tbrp.getParentsRawFileProperty() != null) {
-      File currentFile = new File(tbrp.getParentsRawFileProperty());
+      File currentFile = newActiveFile(tbrp.getParentsRawFileProperty());
       if (currentFile.exists() && currentFile.canRead()) {
         setDateInCurrentPeriod(new Date(currentFile.lastModified()));
       }
     }
 
-    addInfo("Setting initial period to " + dateInCurrentPeriod);
+    // Date#toString looks up timezone display names through android.icu,
+    // which crashes on devices with corrupted ICU data (issue #373); a
+    // numeric-offset format avoids that lookup entirely
+    addInfo("Setting initial period to "
+            + new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.US)
+                    .format(dateInCurrentPeriod));
     computeNextCheck();
   }
 
+  /**
+   * The file the parent appender writes to, whose modification time sets the
+   * initial period when it can be read. Package-private so that a unit test
+   * can supply an unreadable file: file permissions can't make a file
+   * unreadable for a privileged user, or at all on some platforms.
+   */
+  File newActiveFile(String fileName) {
+    return new File(fileName);
+  }
+
+  @Override
   public void stop() {
     started = false;
   }
@@ -104,18 +122,22 @@ abstract public class TimeBasedFileNamingAndTriggeringPolicyBase<E> extends
     this.dateInCurrentPeriod = _dateInCurrentPeriod;
   }
 
+  @Override
   public String getElapsedPeriodsFileName() {
     return elapsedPeriodsFileName;
   }
 
+  @Override
   public String getCurrentPeriodsFileNameWithoutCompressionSuffix() {
     return tbrp.fileNamePatternWithoutCompSuffix.convert(dateInCurrentPeriod);
   }
 
+  @Override
   public void setCurrentTime(long timeInMillis) {
     artificialCurrentTime = timeInMillis;
   }
 
+  @Override
   public long getCurrentTime() {
     // if time is forced return the time set by user
     if (artificialCurrentTime >= 0) {
@@ -125,11 +147,13 @@ abstract public class TimeBasedFileNamingAndTriggeringPolicyBase<E> extends
     }
   }
 
+  @Override
   public void setTimeBasedRollingPolicy(TimeBasedRollingPolicy<E> _tbrp) {
     this.tbrp = _tbrp;
 
   }
 
+  @Override
   public ArchiveRemover getArchiveRemover() {
     return archiveRemover;
   }

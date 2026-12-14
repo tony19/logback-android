@@ -46,6 +46,7 @@ public class NestedComplexPropertyIA extends ImplicitAction {
   // be followed by a corresponding pop.
   Stack<IADataForComplexProperty> actionDataStack = new Stack<IADataForComplexProperty>();
 
+  @Override
   public boolean isApplicable(ElementPath elementPath, Attributes attributes,
       InterpretationContext ic) {
 
@@ -67,6 +68,7 @@ public class NestedComplexPropertyIA extends ImplicitAction {
     case NOT_FOUND:
     case AS_BASIC_PROPERTY:
     case AS_BASIC_PROPERTY_COLLECTION:
+    default: // every AggregationType has a case; default shares this one's
       return false;
 
       // we only push action data if NestComponentIA is applicable
@@ -77,13 +79,10 @@ public class NestedComplexPropertyIA extends ImplicitAction {
       actionDataStack.push(ad);
 
       return true;
-    default:
-      addError("PropertySetter.computeAggregationType returned "
-          + aggregationType);
-      return false;
     }
   }
 
+  @Override
   public void begin(InterpretationContext ec, String localName,
       Attributes attributes) {
     // LogLog.debug("in NestComponentIA begin method");
@@ -141,6 +140,7 @@ public class NestedComplexPropertyIA extends ImplicitAction {
 
   }
 
+  @Override
   public void end(InterpretationContext ec, String tagName) {
 
     // pop the action data object pushed in isApplicable() method call

@@ -69,22 +69,23 @@ public class SaxEventRecorder extends DefaultHandler implements ContextAware {
       parser.parse(inputSource);
       return saxEventList;
     } catch (EOFException eof) {
-      handleError(eof.getLocalizedMessage(),
+      throw handleError(eof.getLocalizedMessage(),
           new SAXParseException(eof.getLocalizedMessage(), locator, eof));
     } catch (IOException ie) {
-      handleError("I/O error occurred while parsing xml file", ie);
+      throw handleError("I/O error occurred while parsing xml file", ie);
     } catch(SAXException se) {
       // Exception added into StatusManager via Sax error handling. No need to add it again
       throw new JoranException("Problem parsing XML document. See previously reported errors.", se);
     } catch (Exception ex) {
-      handleError("Unexpected exception while parsing XML document.", ex);
+      throw handleError("Unexpected exception while parsing XML document.", ex);
     }
-    throw new IllegalStateException("This point can never be reached");
   }
 
-  private void handleError(String errMsg, Throwable t) throws JoranException {
+  // returns (rather than throws) the exception so that every catch block above
+  // visibly ends in a throw and no unreachable statement is needed after them
+  private JoranException handleError(String errMsg, Throwable t) {
     addError(errMsg, t);
-    throw new JoranException(errMsg, t);
+    return new JoranException(errMsg, t);
   }
 
   private Driver buildPullParser() throws JoranException {
@@ -105,6 +106,7 @@ public class SaxEventRecorder extends DefaultHandler implements ContextAware {
     }
   }
 
+  @Override
   public void startDocument() {
   }
 
@@ -112,10 +114,12 @@ public class SaxEventRecorder extends DefaultHandler implements ContextAware {
     return locator;
   }
 
+  @Override
   public void setDocumentLocator(Locator l) {
     locator = l;
   }
 
+  @Override
   public void startElement(String namespaceURI, String localName, String qName,
       Attributes atts) {
 
@@ -127,6 +131,7 @@ public class SaxEventRecorder extends DefaultHandler implements ContextAware {
         atts, getLocator()));
   }
 
+  @Override
   public void characters(char[] ch, int start, int length) {
     String bodyStr = new String(ch, start, length);
     SaxEvent lastEvent = getLastEvent();
@@ -154,6 +159,7 @@ public class SaxEventRecorder extends DefaultHandler implements ContextAware {
     return saxEventList.get(size - 1);
   }
 
+  @Override
   public void endElement(String namespaceURI, String localName, String qName) {
     String q = qName == null || qName.length() == 0 ? localName : qName;
     saxEventList
@@ -169,53 +175,65 @@ public class SaxEventRecorder extends DefaultHandler implements ContextAware {
     return tagName;
   }
 
+  @Override
   public void error(SAXParseException spe) throws SAXException {
     addError(XML_PARSING +" - Parsing error on line " + spe.getLineNumber() + " and column "
         + spe.getColumnNumber(), spe);
   }
 
+  @Override
   public void fatalError(SAXParseException spe) throws SAXException {
     addError(XML_PARSING +" - Parsing fatal error on line " + spe.getLineNumber()
         + " and column " + spe.getColumnNumber(), spe);
   }
 
+  @Override
   public void warning(SAXParseException spe) throws SAXException {
     addWarn(XML_PARSING +" - Parsing warning on line " + spe.getLineNumber() + " and column "
         + spe.getColumnNumber(), spe);
   }
 
+  @Override
   public void addError(String msg) {
     cai.addError(msg);
   }
 
+  @Override
   public void addError(String msg, Throwable ex) {
     cai.addError(msg, ex);
   }
 
+  @Override
   public void addInfo(String msg) {
     cai.addInfo(msg);
   }
 
+  @Override
   public void addInfo(String msg, Throwable ex) {
     cai.addInfo(msg, ex);
   }
 
+  @Override
   public void addStatus(Status status) {
     cai.addStatus(status);
   }
 
+  @Override
   public void addWarn(String msg) {
     cai.addWarn(msg);
   }
 
+  @Override
   public void addWarn(String msg, Throwable ex) {
     cai.addWarn(msg, ex);
   }
 
+  @Override
   public Context getContext() {
     return cai.getContext();
   }
 
+  @Override
   public void setContext(Context context) {
     cai.setContext(context);
   }

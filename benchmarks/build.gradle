@@ -1,0 +1,110 @@
+// JMH benchmarks of the library's hot paths, run on the host JVM against the
+// classes of a published AAR. They are the performance baseline that a
+// change to the library (the Kotlin migration in particular) is measured
+// against; see benchmarks/README.md.
+//
+//   ./gradlew :benchmarks:jmh                      # jdk11 artifact
+//   ./gradlew :benchmarks:jmh -Pflavor=jdk8        # jdk8 artifact
+//
+// Properties:
+//   flavor      jdk11 (default) or jdk8: which artifact's classes to measure
+//   logbackAar  measure this AAR instead of the one built from this checkout
+//               (how scripts/benchmark-ab.sh measures the base revision)
+//   jmhArgs     extra JMH command-line arguments, space separated
+//   jmhResult   where to write the JMH JSON result
+plugins {
+    id 'java'
+}
+
+// The library's compileSdk and kotlin-stdlib pin are read from its build
+// script, so that they are stated once.
+evaluationDependsOn(':logback-android')
+def library = project(':logback-android')
+def compileSdk = library.android.compileSdk
+def kotlinStdlibVersion = library.kotlin.coreLibrariesVersion
+
+def flavor = providers.gradleProperty('flavor').getOrElse('jdk11')
+if (!(flavor in ['jdk8', 'jdk11'])) {
+    throw new GradleException("flavor must be jdk8 or jdk11, not '${flavor}'")
+}
+def aarOverride = providers.gradleProperty('logbackAar').orNull
+def aar = aarOverride != null
+        ? file(aarOverride)
+        : rootProject.file("logback-android/build/outputs/aar/logback-android-${flavor}-release.aar")
+def libraryDir = layout.buildDirectory.dir("library/${flavor}-${aarOverride != null ? 'override' : 'head'}")
+
+// The benchmarks compile and run against classes.jar from the AAR, i.e. the
+// bytecode that is published, at that flavor's class-file level.
+def libraryClasses = tasks.register('libraryClasses', Copy) {
+    if (aarOverride == null) {
+        dependsOn ":logback-android:assemble${flavor.capitalize()}Release"
+    }
+    from(zipTree(aar)) { include 'classes.jar' }
+    into libraryDir
+}
+
+// The Android SDK that built the AAR; see the jmh task's class path.
+def sdkDir = providers.environmentVariable('ANDROID_HOME')
+        .orElse(providers.environmentVariable('ANDROID_SDK_ROOT'))
+        .orElse(providers.provider {
+            def local = rootProject.file('local.properties')
+            if (!local.exists()) {
+                return null
+            }
+            def properties = new Properties()
+            local.withInputStream { properties.load(it) }
+            properties.getProperty('sdk.dir')
+        })
+def androidJar = sdkDir.map {
+    new File(it, "platforms/android-${compileSdk}/android.jar")
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+}
+
+dependencies {
+    implementation files(libraryDir.map { it.file('classes.jar') }).builtBy(libraryClasses)
+    implementation "org.slf4j:slf4j-api:${slf4jVersion}"
+    // The library's Kotlin classes need the standard library at run time,
+    // at the version the library pins (coreLibrariesVersion).
+    runtimeOnly "org.jetbrains.kotlin:kotlin-stdlib:${kotlinStdlibVersion}"
+
+    // Android ships an XmlPull parser, which Joran reads logback.xml with; a
+    // plain JVM does not. This is a different implementation from Android's
+    // (KXml), so ConfigurationBenchmark's times are comparable between two
+    // builds of the library, not with times on a device.
+    runtimeOnly 'xpp3:xpp3:1.1.4c'
+
+    implementation 'org.openjdk.jmh:jmh-core:1.37'
+    annotationProcessor 'org.openjdk.jmh:jmh-generator-annprocess:1.37'
+}
+
+tasks.register('jmh', JavaExec) {
+    group = 'verification'
+    description = "Runs the JMH benchmarks against the ${flavor} artifact."
+    // The JVM links android.* types when it loads the library's Android
+    // layer (Joran consults AndroidContextUtil for every property). The SDK's
+    // stub jar satisfies the linker; no benchmark calls into it. It goes
+    // last, so that its stub XmlPull classes do not shadow xpp3's.
+    classpath = sourceSets.main.runtimeClasspath + files(androidJar)
+    mainClass = 'org.openjdk.jmh.Main'
+
+    def result = providers.gradleProperty('jmhResult')
+            .map { file(it) }
+            .orElse(layout.buildDirectory.file("results/${flavor}.json").map { it.asFile })
+    def workDir = layout.buildDirectory.dir('jmh-work')
+    workingDir = workDir
+    // -prof gc reports gc.alloc.rate.norm (bytes allocated per call), the
+    // deterministic number the allocation gate compares.
+    // -foe: a benchmark that throws (each checks its own setup) fails the run.
+    args '-rf', 'json', '-rff', result.get().path, '-prof', 'gc', '-foe', 'true'
+    args providers.gradleProperty('jmhArgs').map { it.tokenize(' ') }.getOrElse([])
+    outputs.file(result)
+    outputs.upToDateWhen { false }
+    doFirst {
+        workDir.get().asFile.mkdirs()
+        result.get().parentFile.mkdirs()
+    }
+}

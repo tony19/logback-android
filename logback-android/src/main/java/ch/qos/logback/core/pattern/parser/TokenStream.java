@@ -90,16 +90,15 @@ class TokenStream {
           handleFormatModifierState(c, tokenList, buf);
           break;
         case OPTION_STATE:
-          processOption(c, tokenList, buf);
+          processOption(c, tokenList);
           break;
         case KEYWORD_STATE:
           handleKeywordState(c, tokenList, buf);
           break;
         case RIGHT_PARENTHESIS_STATE:
+        default: // every state has a case; default shares the last one's
           handleRightParenthesisState(c, tokenList, buf);
           break;
-
-        default:
       }
     }
 
@@ -117,6 +116,7 @@ class TokenStream {
 
       case FORMAT_MODIFIER_STATE:
       case OPTION_STATE:
+      default: // every state has a case; default shares the last one's
         throw new ScanException("Unexpected end of pattern string");
     }
 
@@ -141,7 +141,7 @@ class TokenStream {
     }
   }
 
-  private void processOption(char c, List<Token> tokenList, StringBuffer buf) throws ScanException {
+  private void processOption(char c, List<Token> tokenList) throws ScanException {
     OptionTokenizer ot = new OptionTokenizer(this);
     ot.tokenize(c, tokenList);
   }
