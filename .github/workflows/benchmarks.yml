@@ -4,7 +4,7 @@ name: Benchmarks
 # not grow (a failing check), and time per call is reported in the job summary
 # for a reviewer to judge. See benchmarks/README.md.
 #
-# It takes about 25 minutes, so it runs on request only: add the
+# It takes about 15 minutes, so it runs on request only: add the
 # `run-benchmarks` label to a pull request (it then also runs on every push
 # while the label stays), or dispatch it by hand.
 
