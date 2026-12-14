@@ -55,8 +55,7 @@ named set of them). When one ships, tick it here and in §4 in the same PR.
   `docs/design/`, and the `phase-start` / `architecture-sync` skills.
 - 🔶 **M0.8 4.0.0 release.** Major version for the breaking changes since 3.0.0: the
   minSdk/Java floors and the `-jdk8` artifact (M0.1), `kotlin-stdlib` as a runtime dependency,
-  and the Android layer's API changes from the Kotlin conversion (#388). The changes and the
-  migration steps are in [`docs/releases/4.0.0.md`](releases/4.0.0.md).
+  and the Android-layer API changes (#391, #420). Release notes go with the GitHub release.
 
 ### Phase 1 — Close the open-issue backlog
 
