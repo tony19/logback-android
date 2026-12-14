@@ -68,7 +68,7 @@ public class LogCallBenchmark {
   public void setUp() {
     arg = "order-7731";
     count = 42;
-    throwable = nested(8);
+    throwable = failure();
     MDC.put("user", "u-1842");
     MDC.put("session", "5f2c9a");
     marker = new BasicMarkerFactory().getMarker("NETWORK");
@@ -84,7 +84,8 @@ public class LogCallBenchmark {
         "INFO  c.e.a.f.checkout.CheckoutViewModel - processing order-7731");
     Fixtures.requireOutput(Fixtures.PATTERN, logger -> logger.error("processing {} failed", arg, throwable),
         "processing order-7731 failed", "IllegalStateException: request failed",
-        "Caused by: java.io.IOException: connection reset", "LogCallBenchmark.nested");
+        "Caused by: java.io.IOException: connection reset",
+        "at okhttp3.internal.connection.RealCall.call19(Source.java:119)");
     Fixtures.requireOutput(MDC_PATTERN, logger -> logger.info(marker, "processing {}", arg),
         "NETWORK", "user=u-1842 session=5f2c9a - processing order-7731");
     Fixtures.requireOutput(CALLER_PATTERN, logger -> logger.info("processing {}", arg),
@@ -99,12 +100,25 @@ public class LogCallBenchmark {
     callerContext.stop();
   }
 
-  /** An exception with a cause and a stack a few frames deep, as apps log them. */
-  private static Throwable nested(int depth) {
-    if (depth == 0) {
-      return new IllegalStateException("request failed", new java.io.IOException("connection reset"));
+  /**
+   * An exception with a cause, as apps log them. Its stack traces are set by
+   * hand: a real one is as deep as the JMH frames above this call, which
+   * differ from fork to fork and would make the allocation figure wander.
+   */
+  private static Throwable failure() {
+    Throwable cause = new java.io.IOException("connection reset");
+    cause.setStackTrace(frames("okhttp3.internal.connection.RealCall", 20));
+    Throwable failure = new IllegalStateException("request failed", cause);
+    failure.setStackTrace(frames("com.example.app.network.ApiClient", 30));
+    return failure;
+  }
+
+  private static StackTraceElement[] frames(String className, int depth) {
+    StackTraceElement[] frames = new StackTraceElement[depth];
+    for (int i = 0; i < depth; i++) {
+      frames[i] = new StackTraceElement(className, "call" + i, "Source.java", 100 + i);
     }
-    return nested(depth - 1);
+    return frames;
   }
 
   /** B1: a call below the logger's level. This is most log calls in a release build. */

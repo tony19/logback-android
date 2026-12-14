@@ -61,7 +61,7 @@ named set of them). When one ships, tick it here and in §4 in the same PR.
   configuration and rolling-file paths (`benchmarks/`); a committed baseline for both
   artifacts; an A/B script and a label-triggered CI workflow that fail a change that
   allocates more per call. Taken before the Kotlin migration of the core (#389) so that the
-  migration has something to be measured against. #PRNUM
+  migration has something to be measured against. #518
 
 ### Phase 1 — Close the open-issue backlog
 

@@ -16,6 +16,13 @@ plugins {
     id 'java'
 }
 
+// The library's compileSdk and kotlin-stdlib pin are read from its build
+// script, so that they are stated once.
+evaluationDependsOn(':logback-android')
+def library = project(':logback-android')
+def compileSdk = library.android.compileSdk
+def kotlinStdlibVersion = library.kotlin.coreLibrariesVersion
+
 def flavor = providers.gradleProperty('flavor').getOrElse('jdk11')
 if (!(flavor in ['jdk8', 'jdk11'])) {
     throw new GradleException("flavor must be jdk8 or jdk11, not '${flavor}'")
@@ -49,8 +56,7 @@ def sdkDir = providers.environmentVariable('ANDROID_HOME')
             properties.getProperty('sdk.dir')
         })
 def androidJar = sdkDir.map {
-    // Keep in step with compileSdk in logback-android/build.gradle.
-    new File(it, 'platforms/android-35/android.jar')
+    new File(it, "platforms/android-${compileSdk}/android.jar")
 }
 
 java {
@@ -61,9 +67,9 @@ java {
 dependencies {
     implementation files(libraryDir.map { it.file('classes.jar') }).builtBy(libraryClasses)
     implementation "org.slf4j:slf4j-api:${slf4jVersion}"
-    // The library's Kotlin classes need the standard library at run time.
-    // Keep in step with coreLibrariesVersion in logback-android/build.gradle.
-    runtimeOnly 'org.jetbrains.kotlin:kotlin-stdlib:2.3.21'
+    // The library's Kotlin classes need the standard library at run time,
+    // at the version the library pins (coreLibrariesVersion).
+    runtimeOnly "org.jetbrains.kotlin:kotlin-stdlib:${kotlinStdlibVersion}"
 
     // Android ships an XmlPull parser, which Joran reads logback.xml with; a
     // plain JVM does not. This is a different implementation from Android's
