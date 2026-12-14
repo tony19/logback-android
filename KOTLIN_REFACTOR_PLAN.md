@@ -1,6 +1,6 @@
 # Kotlin Refactor — Implementation Plan
 
-**Status:** living document · **Last updated:** 2026-07-07
+**Status:** living document · **Last updated:** 2026-12-14
 **Tracks:** the modernization effort started in [PR #388](https://github.com/tony19/logback-android/pull/388)
 (branch `claude/kotlin-android-refactor-f8cwzg`)
 
@@ -130,6 +130,10 @@ by how much pain they prevent.
   (zero-regression rule). Commit that harness as a script (e.g.
   `scripts/ab-test.sh`) so every batch can run
   `full suite @ HEAD` vs `full suite @ merge-base` mechanically.
+- **Performance baseline + gate:** capture benchmark results from the
+  unconverted library *before* Phase 2 starts, and A/B every batch against
+  them. Allocations per call must not grow; time regressions need a written
+  justification. Full design in §3.6.
 - **Style gate:** ktlint (or detekt with formatting rules) wired into the
   existing lint CI job, so idiomatization debates are settled by tooling.
 - **Conversion checklist** (§5) checked into the repo; every batch PR
@@ -143,7 +147,75 @@ library keep working. Converting tests simultaneously with sources would
 destroy that signal. Convert tests **last** (Phase 4), or leave them Java
 indefinitely — there is no user-facing benefit to converting them.
 
-### 3.5 Bottom-up by dependency, riskiest packages last
+### 3.6 Performance baseline — what the migration is measured against
+
+The tests, the API dump and the A/B harness show that a batch is *correct*.
+Nothing in them shows that it is *not slower*. Kotlin and Java compile to the
+same bytecode, so a straight conversion should be performance-neutral; the
+risks are the idiomatization commit (hidden boxing, `List` in place of an
+array, defensive copies, capturing lambdas, `Intrinsics` null checks on hot
+paths) and kotlin-stdlib growing the artifact. The baseline turns
+"should be neutral" into a number checked on every batch.
+
+**Benchmark module.** Add a `:benchmarks` JMH module (Gradle
+`me.champeau.jmh` plugin) that depends on the library's compiled classes and
+runs on the host JVM, so it works in CI without a device. JMH, not ad-hoc
+timing loops: warmup, forking and dead-code-elimination guards are what make
+the numbers comparable.
+
+**Scenarios** (one `@Benchmark` each; these cover every hot path the Phase 2
+batches touch):
+
+| # | Scenario | Exercises | Batches it guards |
+|---|---|---|---|
+| B1 | `logger.debug("x {}", arg)` with the level disabled | level check, `TurboFilter` chain | 13 (`classic` root) |
+| B2 | Enabled call → `PatternLayout` → `OutputStreamAppender` writing to a null stream | event creation, converter chain, encoder | 3, 4, 5, 9, 10, 13 |
+| B3 | B2 with a `Throwable` argument | `ThrowableProxy`, stack-trace converters | 9, 10 |
+| B4 | B2 with MDC values and a marker | MDC copy-on-write, marker matching | 9, 11 |
+| B5 | B2 with caller data on (`%caller`/`%line`) | `CallerData` stack walking | 9, 10 |
+| B6 | Enqueue into `AsyncAppender` (discarding worker) | `AsyncAppenderBase`, blocking queue | 5 |
+| B7 | `LoggerContext.getLogger(name)` for new and cached names | logger hierarchy, child creation | 13 |
+| B8 | Configure from a representative `logback.xml` (rolling file + async + pattern + filters) | Joran parse, bean reflection, `subst` | 2, 8, 11 — **app startup cost** |
+| B9 | `RollingFileAppender` + `SizeAndTimeBasedRollingPolicy` writes, `immediateFlush=false`, temp dir | rolling, file I/O path | 6 |
+
+**Metrics, and how each is compared:**
+
+- **Allocations per operation** (JMH `-prof gc`, `gc.alloc.rate.norm`, bytes/op).
+  Deterministic, so it is a **hard gate**: any increase on any scenario fails
+  the batch unless the PR explains it and the maintainer accepts it. This
+  catches most idiomatization regressions (boxing, copies, lambdas).
+- **Time per operation** (ns/op, average time mode, 3 forks × 5 iterations).
+  Noisy, so it is never compared with numbers from another day or another
+  machine: the harness builds the library at the **merge-base and at HEAD**
+  and runs both, interleaved, on the **same runner in the same job**. A
+  regression beyond **max(5 %, the 99.9 % confidence interval)** on any
+  scenario needs written justification in the PR.
+- **Artifact size, per flavor** (jdk8 and jdk11): AAR size and DEX method and
+  field counts after R8 on a minimal consumer app, plus whether
+  kotlin-stdlib appears in the consumer's runtime classpath. Recorded each
+  batch; growth over **2 %** cumulative needs sign-off.
+
+**The committed baseline.** Before Phase 2, run the full suite on the
+unconverted `main` and commit the results as
+`benchmarks/baseline/<commit>-<jdk>.json`, for both flavors' bytecode levels,
+with the JDK, CPU and JMH version recorded. That file is the reference for the
+migration as a whole: the per-batch gate compares against the merge-base, but
+after each **tier** (§4 Phase 2) the tier result is also compared with the
+original baseline, so many small accepted regressions cannot add up unnoticed.
+
+**On-device check (per tier, manual).** The host JVM is not ART. Once per
+tier, run B1, B2, B7 and B8 under Jetpack Microbenchmark on one reference
+device (fixed model, API level and clocks), before and after the tier, and
+record the results in the tier's PR. This catches ART-specific effects, such
+as R8 not removing the null-check intrinsics, that JMH on HotSpot cannot see.
+
+**CI wiring.** A `benchmarks` workflow runs the A/B comparison on every
+batch PR (label-triggered on drafts, like `run-ci-on-drafts`, because it takes
+minutes) and posts the table of deltas as the job summary. The allocation gate
+fails the job; the time comparison is reported, not enforced, because
+shared CI runners are too noisy to fail builds on time alone.
+
+### 3.7 Bottom-up by dependency, riskiest packages last
 
 Convert leaf/utility packages first and the reflection- and
 concurrency-heavy heart (`joran`, `net`, `classic` root) last, so that:
@@ -180,6 +252,9 @@ highest-risk interop surfaces get the most-rehearsed process.
 - Add `binary-compatibility-validator` + committed API baseline + CI
   `apiCheck` job.
 - Commit the A/B harness script.
+- Add the `:benchmarks` JMH module (§3.6), commit the baseline results from
+  the unconverted library for both flavors, and add the `benchmarks` A/B
+  workflow with the allocation gate.
 - Add ktlint/detekt to the lint job.
 - Commit this plan + the §5 checklist.
 
@@ -206,7 +281,9 @@ counts. Order within tiers can flex; tiers should land in order.
 | 14 | `org.slf4j.impl` | 5 | SLF4J discovers these **reflectively by exact FQCN** (`StaticLoggerBinder` for 1.7 clients, `LoggerServiceProvider` via `ServiceLoader` for 2.x). Class names, static members (`getSingleton()`), and `REQUESTED_API_VERSION` field must survive byte-identical in shape |
 
 After each tier (not just each batch), run the A/B harness against the
-pre-tier baseline and cut an internal `-alpha` if feasible.
+pre-tier baseline, compare the benchmarks with the committed Phase 1
+baseline and run the on-device check (§3.6), and cut an internal `-alpha`
+if feasible.
 
 ### Phase 3 — Idiomatization + API polish (1–2 PRs)
 
@@ -301,7 +378,8 @@ filters, actions):
 | Joran reflection silently stops setting a property (config parses, value ignored) | Medium | High — user configs misbehave without errors | Checklist §5; keep Java tests; add a Joran round-trip test per converted appender/policy that asserts *every* XML attribute lands on the bean |
 | NPE from over-tightened nullability | Medium | High — runtime crash in user apps | §3.1 policy; A/B harness; alpha releases per tier |
 | Serialization incompat breaks `SocketAppender` streams between old/new versions | Low | Medium | §5 serialization items; add a golden-bytes test (serialize with old jar, deserialize with new) |
-| Hot-path performance regression (`Logger`/`LoggingEvent`: hidden boxing, `List` where array was, defensive copies from idiomatization) | Medium | Medium | Convert hot path last (batches 9, 13); commit-2 idiomatization reviewed with allocations in mind; simple JMH or timing smoke on `Logger.debug` throughput before/after |
+| Hot-path performance regression (`Logger`/`LoggingEvent`: hidden boxing, `List` where array was, defensive copies from idiomatization) | Medium | Medium | Convert hot path last (batches 9, 13); performance baseline (§3.6): hard allocation gate and same-runner A/B timing on every batch, tier-level comparison with the committed pre-migration baseline, on-device check per tier |
+| Artifact size or startup regression (kotlin-stdlib pulled in, slower config parsing) | Medium | Medium | §3.6 artifact-size tracking per flavor and benchmark B8 (configuration from `logback.xml`) |
 | Binary API drift breaks downstream Java consumers | Medium | High | `binary-compatibility-validator` gate (Phase 1) — turns drift from silent to reviewed |
 | CircleCI `test`/`test_app` stay opaque and red, stalling Phase 0 | High (currently real) | Medium — blocks everything | Fallback in Phase 0: consolidate on GitHub Actions as the required check |
 | Flaky timing tests erode trust in per-batch green-CI rule | Medium | Medium | `RetryRule` pattern from PR #388; keep de-flaking as its own commits |
@@ -318,7 +396,8 @@ filters, actions):
   assume a merged predecessor.
 - **Definition of done per batch:** both-variant unit tests green on GH
   Actions, lint green, `apiCheck` green, A/B harness zero-regression vs
-  merge-base, checklist confirmed in the PR description.
+  merge-base, benchmark allocation gate green and any timing or size
+  regression justified (§3.6), checklist confirmed in the PR description.
 - **When conversion reveals a bug:** fix in a separate Java-side commit/PR
   first (tests prove the fix), then convert. Never fold fixes into the
   conversion diff.
@@ -342,5 +421,8 @@ filters, actions):
 4. **Versioning:** agree 4.0.0 as the landing version for the completed
    refactor, with `3.1.0-alpha`-style pre-releases along the way? (Phases
    0/4)
-5. **Test conversion:** any appetite for converting the 382 Java tests, or
+5. **Benchmark thresholds:** are the §3.6 limits (no allocation growth, 5 %
+   time, 2 % size) right, and which physical device should be the reference
+   for the per-tier on-device check?
+6. **Test conversion:** any appetite for converting the 382 Java tests, or
    keep them permanently as the interop oracle? (§3.4)
