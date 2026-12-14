@@ -27,8 +27,9 @@ properties). There is no app and no server; everything ships inside the consumer
 
 Both AARs come from one source tree (`logback-android/build.gradle`, flavor dimension `jdk`),
 so all code must satisfy the **lower** floor: Java 8 language/library APIs and Android API 21.
-`slf4j-api` is an `api` dependency; `android-mail`/`android-activation` are `compileOnly`
-(`SMTPAppender` users bring them).
+`slf4j-api` is an `api` dependency; `kotlin-stdlib` is a runtime dependency of the Kotlin
+Android layer, pinned by `coreLibrariesVersion`; `android-mail`/`android-activation` are
+`compileOnly` (`SMTPAppender` users bring them).
 
 ## 3. The shape of a log call
 
@@ -64,7 +65,9 @@ org.slf4j.impl  ──▶  ch.qos.logback.classic  ──▶  ch.qos.logback.cor
   (Checked; the allow-list is in `scripts/check-architecture-docs.sh`.) Everything else is
   plain Java, which is what lets most tests run on the JVM without Robolectric.
 - No new runtime dependencies: the library ships inside other people's apps. Anything beyond
-  `slf4j-api` is `compileOnly` and optional.
+  `slf4j-api` and `kotlin-stdlib` is `compileOnly` and optional. `kotlin-stdlib` is pinned by
+  `coreLibrariesVersion` in `logback-android/build.gradle`, not by the Kotlin plugin, and no
+  other Kotlin library (`kotlinx-*`) is allowed at runtime.
 
 A change that needs to break one of these is a design question, not a documentation one —
 ask before writing it down.
