@@ -41,6 +41,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import javax.net.ServerSocketFactory;
 
@@ -113,7 +114,12 @@ public class SimpleSocketServerTest {
     Logger remoteLogger = lc.getLogger("remote");
     remoteLogger.addAppender(remoteEvents);
 
-    server = newServer(new LoopbackServerSocketFactory(false));
+    // Hold the client node's removal from the server until close() returns, so
+    // close() always sees the node still listed. Otherwise the node thread can
+    // remove itself between close()'s loop and its size check, and whether the
+    // warning below is logged depends on which thread wins.
+    final CountDownLatch closeReturned = new CountDownLatch(1);
+    server = newServer(new LoopbackServerSocketFactory(false), closeReturned);
     server.start();
     assertTrue(awaitMessage(serverEvents, "Waiting to accept a new client."));
 
@@ -132,6 +138,9 @@ public class SimpleSocketServerTest {
       assertTrue(awaitMessage(serverEvents, "Waiting to accept a new client."));
 
       server.close();
+      assertTrue(containsMessage(Level.WARN,
+          "Was expecting a 0-sized socketNodeList after server shutdown"));
+      closeReturned.countDown();
       server.join(TIMEOUT_MILLIS);
       // the client's node ends once the server closed it, and says so to the
       // server; after that, nothing else logs to the server's logger
@@ -371,10 +380,29 @@ public class SimpleSocketServerTest {
   }
 
   private SimpleSocketServer newServer(final ServerSocketFactory factory) {
+    return newServer(factory, new CountDownLatch(0));
+  }
+
+  /**
+   * Creates a server whose socket nodes wait for {@code nodeRemovalAllowed}
+   * before removing themselves from it.
+   */
+  private SimpleSocketServer newServer(final ServerSocketFactory factory,
+      final CountDownLatch nodeRemovalAllowed) {
     SimpleSocketServer server = new SimpleSocketServer(lc, 0) {
       @Override
       protected ServerSocketFactory getServerSocketFactory() {
         return factory;
+      }
+
+      @Override
+      public void socketNodeClosing(SocketNode sn) {
+        try {
+          assertTrue(nodeRemovalAllowed.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS));
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+        }
+        super.socketNodeClosing(sn);
       }
     };
     server.logger = lc.getLogger(SERVER_LOGGER);
