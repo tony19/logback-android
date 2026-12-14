@@ -15,7 +15,7 @@ Project facts and review focus areas are in
   the label once it's no longer needed.
 - A change to code on the log-call or configuration path is measured before it is ready:
   `./scripts/benchmark-ab.sh` locally, or the `run-benchmarks` label for the Benchmarks
-  workflow (about 25 minutes). It fails if allocations per call grew; see
+  workflow (about 15 minutes). It fails if allocations per call grew; see
   [`benchmarks/README.md`](benchmarks/README.md).
 - PR titles must follow [Conventional Commits](https://www.conventionalcommits.org/)
   (e.g. `fix: ...`, `ci: ...`, `docs: ...`); this is enforced by the Semantic
