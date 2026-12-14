@@ -181,7 +181,7 @@ jobs:
 
       # Use the tagged release of the test app so the CI flow is reproducible.
       - name: Checkout app code
-        run: git clone --branch v0.0.2 --depth 1 https://github.com/tony19-sandbox/logback-test-app.git
+        run: git clone --branch v0.0.2 --depth 1 https://github.com/tony19/logback-test-app.git
 
       # logback-test-app resolves com.github.tony19:logback-android:${logbackAndroidVersion}
       # from mavenLocal; override its released default with the build-under-test.
