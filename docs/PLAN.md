@@ -81,20 +81,24 @@ the earlier PR or fix what remains.
 
 ### Phase 2 — Kotlin migration of the core
 
-Design: [`docs/design/kotlin-migration/SPEC.md`](design/kotlin-migration/SPEC.md) (draft; its
-open questions are answered before M2.2 starts). Each milestone below is several pull requests,
-one per batch in the spec's §3.6. Measured against the M0.9 baseline throughout.
+Design: [`docs/design/kotlin-migration/SPEC.md`](design/kotlin-migration/SPEC.md). Each
+milestone below is several pull requests, one per batch in the spec's §3.6, measured against the
+M0.9 baseline throughout. It starts after 4.0.0 (M0.8) is released, and each tier ships as a 4.x
+minor. Phase 1 lands first where it touches the same code: M1.1 before M2.2, M1.2 before the
+`core/rolling` batch of M2.3.
 
 - ⬜ **M2.1 Migration guardrails.** A committed dump of the public API of both artifacts with a
-  CI check, and a Kotlin style gate.
+  CI check, a Kotlin style gate, and a CI check of the size the library adds to a minified app.
 - ⬜ **M2.2 Core leaves.** `core/util`, the small `core` packages, `core/status`, `core/spi`,
   `core/pattern` (batches 1–4).
 - ⬜ **M2.3 Core engine.** `core` root, `core/rolling`, `core/net`, `core/joran`, `core/sift`
   (batches 5–8).
 - ⬜ **M2.4 Classic.** `classic/spi`, `classic/util`, `classic/pattern`, the small `classic`
   packages, `classic/net` (batches 9–12).
-- ⬜ **M2.5 Hot path and SLF4J binding.** `classic` root, `org.slf4j.impl` (batches 13–14).
-- ⬜ **M2.6 Idiom pass.** Tighten nullability; review the API as a whole.
+- ⬜ **M2.5 Hot path and SLF4J binding.** `classic` root, `org.slf4j.impl` (batches 13–14),
+  measured on a reference device before and after.
+- ⬜ **M2.6 Idiom pass.** Tighten nullability; review the API as a whole. Breaking changes from
+  it ship in 5.0.0.
 
 Later phases are not planned yet. Add them here — with a design spec in `docs/design/` first
 for anything larger than a fix.

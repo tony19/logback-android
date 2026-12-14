@@ -102,18 +102,30 @@ What is in place on `main`, and what M2.1 still has to add.
 | Java API of the Kotlin Android layer | ✅ | `JavaApiSignaturesTest` (8 classes, by reflection) |
 | **Public API dump of the whole library** | ⬜ M2.1 | see below |
 | **Kotlin style gate** | ⬜ M2.1 | see below |
+| **Size of a minified app** | ⬜ M2.1 | see below |
+| **On-device benchmarks** | ⬜ M2.5 | see below |
 
 - **API dump (M2.1).** `JavaApiSignaturesTest` lists signatures by hand, which does not scale to
   422 classes. Before any core file is converted, dump the public and protected API of the
   compiled classes of both flavors to a committed file and fail CI when the dump changes, so
   that every difference is a reviewed decision. JetBrains'
   [binary-compatibility-validator](https://github.com/Kotlin/binary-compatibility-validator)
-  works from class files, so it covers Java and Kotlin alike; M2.1 confirms it handles an Android
-  library with two flavors, or uses the Kotlin Gradle plugin's ABI validation if that fits
-  better. The dump taken from the unconverted library is the reference for the whole migration.
+  works from class files, so it covers Java and Kotlin alike. M2.1 tries it first, and falls back
+  to the Kotlin Gradle plugin's built-in ABI validation if it cannot dump both flavors of an
+  Android library (decision 11); the M2.1 PR records which and why. The dump taken from the
+  unconverted library is the reference for the whole migration.
 - **Kotlin style gate (M2.1).** Checkstyle and PMD run on Java sources only, so Kotlin has no
   formatter or linter in CI today. Add ktlint or detekt to the Static Analysis workflow, so
   that idiom debates in commit 2 are settled by a tool.
+- **Size of a minified app (M2.1).** A minimal app that depends on the library, built with R8
+  in CI for each artifact, reporting the DEX size it adds over the same app without the library.
+  Its first figure, from the unconverted library, is the size baseline; each batch PR reports
+  the difference, and growth over 2% in total needs sign-off. It is also the first automated
+  minified build, which R7 lacks.
+- **On-device benchmarks (M2.5).** The JMH numbers are HotSpot's. Once before Tier D and once
+  after it, run the log-call, `getLogger` and configuration benchmarks under Jetpack
+  Microbenchmark on one reference device, and record both in the Tier D PRs. Manual: it needs a
+  physical device, so it is not part of CI. The device is the one open question (§6).
 - **Coverage is a gate on the conversion too.** `verifyCoverage` requires every line *and
   branch*. Kotlin generates branches Java does not (null checks, `when` fall-through, default
   arguments, `lateinit` checks), so a faithful conversion can drop below 100% without losing a
@@ -129,7 +141,9 @@ What is in place on `main`, and what M2.1 still has to add.
 
 The 577 Java test files are the interop oracle: while they compile and pass unchanged against
 converted sources, Java consumers keep working. Converting tests together with sources would
-destroy that signal. Tests are converted last, if ever (M2.6); there is no user-facing benefit.
+destroy that signal. They stay Java after the migration too, at least until a later major
+version (decision 12): most apps call the library from Java or through SLF4J, so Java tests are
+the closest to how it is used, and converting them gives users nothing.
 
 A test that reaches a package-private member keeps working only if the converted member is
 `internal` with a pinned `@JvmName` (§3.7); that is part of the batch, not a reason to edit the
@@ -168,12 +182,15 @@ land in order.
 | 13 | `classic` root | 7 | `Logger`, `LoggerContext`, `PatternLayout`: the hottest code and the highest fan-in from apps. `LogCallBenchmark.disabledLevel` and `GetLoggerBenchmark` guard it |
 | 14 | `org.slf4j.impl` | 5 | SLF4J finds these by exact name: `LoggerServiceProvider` through `ServiceLoader`, `StaticLoggerBinder` for 1.7 clients (`getSingleton()`, `REQUESTED_API_VERSION`). Shapes must not change (R1) |
 
-After each tier: compare the benchmarks with the committed baseline, and publish a snapshot for
-real-world exposure.
+**Before Tier A and B:** the open-issue milestones of Phase 1 land first where they touch the
+same code (decision 9): M1.1 (#366, #223) before batch 1, M1.2 (#135, #371) before batch 6.
+
+After each tier: compare the benchmarks with the committed baseline, and release a 4.x minor
+(decision 8). Tier D is also measured on a device before and after (§3.3).
 
 **M2.6 — idiom pass.** Once platform types are gone end to end, tighten nullability where the
 call graph proves it, and review the API dump as a whole for anything worth a deliberate,
-deprecated-first change. Optionally begin converting tests.
+deprecated-first change. Changes that break the Java API ship only in 5.0.0 (decision 8).
 
 ### 3.7 Per-file checklist
 
@@ -234,19 +251,19 @@ Each batch PR confirms these for every converted file.
   bytecode, minSdk 21) and `jdk11` (Java 11 bytecode, minSdk 26). The benchmarks run against
   both.
 - **Public API.** The aim is that no Java consumer recompiles: the API dump (§3.3) does not
-  change across Tiers A–D. Anything that has to change gets a `@Deprecated` transition
-  (`docs/PLAN.md` §2) and is deferred to M2.6.
+  change across Tiers A–D, which is what lets them ship in 4.x minors. Anything that has to
+  change gets a `@Deprecated` transition (`docs/PLAN.md` §2) and is deferred to M2.6, and its
+  removal to 5.0.0.
 - **Kotlin consumers.** The library publishes Kotlin 2.3 metadata and depends on
   `kotlin-stdlib` 2.3.x, so apps need a Kotlin 2.2 or newer compiler. As more classes become
   Kotlin this constraint covers more of the API; raising the pin stays a deliberate change.
 - **Existing configurations.** Unchanged: class names, property names and `logback.xsd` do not
   move.
 - **R8.** `consumer-rules.pro` keeps `ch.qos.logback.**` by name, which is language-neutral.
-  M1.3 (#344, #352) is the standing check that minified builds work; R7 has no automated
-  minified-build test yet, which matters more once Kotlin metadata and intrinsics are
-  everywhere.
-- **Size.** Converted classes add Kotlin metadata and intrinsic calls. The benchmark baseline
-  records each AAR's size; nothing measures the effect on a minified app (open question 3).
+  M1.3 (#344, #352) covers the known minified-build bugs; the size check added in M2.1 is the
+  first automated minified build (R7).
+- **Size.** Converted classes add Kotlin metadata and intrinsic calls. The size check (§3.3)
+  measures what that does to a minified app, against a baseline taken before conversion.
 
 ## 5. Decisions already made
 
@@ -261,7 +278,7 @@ Each batch PR confirms these for every converted file.
    allocations per call are a gate on every batch.
 4. **Behavior first, idiom second**: two commits per batch, and idiom-driven API changes wait
    for M2.6.
-5. **Tests stay Java** until the sources are done.
+5. **Tests stay Java** while the sources convert (§3.4); see also decision 12.
 6. **CI is GitHub Actions only.** CircleCI and Codacy, which an earlier draft of this document
    waited on, are gone (#411, #436).
 7. **Upstream parity means names and behavior, not text.** Ported classes keep upstream's
@@ -269,21 +286,30 @@ Each batch PR confirms these for every converted file.
    by hand; textual diffs against upstream are no longer a goal. `docs/PLAN.md` §2,
    `.github/copilot-instructions.md` and the phase-start skill were reworded to match, so that
    neither a contributor nor a reviewer treats a conversion as a parity violation.
+8. **Versioning: release 4.0.0 first, then ship the conversion in 4.x minors.** 4.0.0 (M0.8)
+   is released with the breaks it already has, without waiting for the migration. Each tier is
+   released as a 4.x minor, which the API dump makes safe: Tiers A–D do not change the public
+   Java API. Anything that has to break waits for M2.6 and ships in 5.0.0. A major version is
+   kept for a real break, so that users can trust what one means.
+9. **Fix known bugs in Java before converting their code.** Phase 1 lands before the batches
+   that touch the same packages (M1.1 before batch 1, M1.2 before batch 6). Each issue is first
+   reproduced with a test, since several may already be fixed; the conversion then starts from
+   code with no known open defect, and the fix is checked by the Java tests it was written
+   against.
+10. **Measure size automatically, and the device by hand.** A minified-app size check is added
+    in M2.1, before any conversion, because it is cheap and runs in CI. The on-device benchmark
+    runs manually, once before and once after Tier D, the tier that converts the hot path.
+11. **The API-dump tool is chosen in M2.1 by what works**: binary-compatibility-validator first,
+    the Kotlin Gradle plugin's ABI validation if the first cannot dump both flavors. Either
+    records the same thing; the M2.1 PR says which was used.
+12. **The Java tests stay Java**, after the migration as well, at least until a later major
+    version (§3.4).
 
 ## 6. Open questions
 
-All for the maintainer.
-
-1. **Versioning.** 4.0.0 (M0.8) is not released yet. Does the core conversion ship inside 4.0.0,
-   in 4.x minors if the API dump holds (the design's assumption), or as 5.0.0?
-2. **Open bugs in packages about to convert.** M1.2 (#135, #371) is in `core/rolling`, and M1.1
-   (#366, #223) touches `core/util`. Converting around an open defect makes it older. Fix them
-   in Java first, as §3.1 says, or accept converting first?
-3. **On-device and size checks.** The benchmarks run on HotSpot, and nothing measures a
-   minified app's size. Add a Jetpack Microbenchmark run on a reference device and an R8 size
-   check before Tier D, or accept the JVM numbers? If a device: which one?
-4. **Which API-dump tool** (§3.3) — decided in M2.1 by what works with two flavors.
-5. **Test conversion.** Convert the 577 Java tests in M2.6, or keep them Java indefinitely?
+1. **Which reference device** runs the on-device benchmarks (decision 10)? One fixed model,
+   API level and clock setting, kept for the whole migration. Owed by the maintainer before
+   Tier D (M2.5).
 
 ## 7. Tests
 
@@ -304,11 +330,11 @@ All for the maintainer.
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
 | Joran silently stops setting a property (the configuration parses, the value is ignored) | Medium | High | §3.7 checklist; the Java tests; per converted bean, a test that every XML attribute lands on it |
-| `NullPointerException` from over-tightened nullability | Medium | High | §3.1 policy; snapshots after each tier |
+| `NullPointerException` from over-tightened nullability | Medium | High | §3.1 policy; a 4.x minor after each tier, so problems surface one tier at a time |
 | Public API drifts and breaks Java consumers | Medium | High | API dump gate (M2.1) |
 | A hot path gets slower or allocates more | Medium | Medium | Benchmarks on every batch, allocation gate, comparison with the baseline per tier; hot path converted last |
 | Coverage gate fails on Kotlin-generated branches | High | Low | Budgeted per batch (§3.3); tests or simpler code, no exclusions |
 | Serialized streams stop being readable between versions | Low | Medium | §3.7 serialization items; golden-bytes test in batch 7 |
-| A minified app breaks or grows | Low | Medium | M1.3; open question 3 |
+| A minified app breaks or grows | Low | Medium | M1.3; the size check from M2.1 on every batch |
 | Timing-sensitive tests erode trust in green CI | Medium | Medium | The test-retry plugin already retries failed tests only; de-flaking stays its own commit |
 | Toolchain churn mid-migration (Kotlin plugin, AGP) | Medium | Low | Dependabot PRs merge between batches, not during one; the published Kotlin level is pinned separately from the plugin |
