@@ -53,8 +53,9 @@ classes against the base AAR and the working tree's AAR in alternating rounds on
 and prints a table from [`scripts/benchmark-compare.py`](../scripts/benchmark-compare.py):
 
 - **Allocations are a gate.** They are close to deterministic, so a benchmark fails (exit 1)
-  when every head fork allocated more than every base fork, by more than half a byte per call.
-  One newly boxed `int` on a log call is 16 bytes and fails. If an increase is intended, say why
+  when every head fork allocated more than every base fork, by more than half a byte per call
+  or 0.25%, whichever is larger. One newly boxed `int` on a log call is 16 bytes, about 1%, and
+  fails. If an increase is intended, say why
   in the pull request; the check stays red on purpose and the reviewer decides.
 - **Time is reported.** A benchmark is marked ⚠️ when it is slower by more than 5% and by more
   than the measurement error. Timings from shared machines are too noisy to fail a build on, so

@@ -13,10 +13,12 @@ drift in the machine's speed lands on both sides.
 
 Allocations per call (gc.alloc.rate.norm) are close to deterministic, so they
 are a gate: a benchmark fails when every head fork allocated more than every
-base fork, by more than ALLOCATION_SLACK bytes per call. Comparing the ranges
-rather than the means keeps the gate exact for the benchmarks that are
-deterministic and tolerant for the few that are not (file rollover,
-configuration).
+base fork, by more than the slack: ALLOCATION_SLACK bytes per call or
+ALLOCATION_SLACK_RATIO of the base, whichever is larger. Comparing the ranges
+rather than the means keeps the gate tight for the benchmarks that are
+deterministic and tolerant for the few that are not (file rollover, exception
+rendering, configuration), where the JIT and timing move the figure a little
+from fork to fork.
 
 Time per call is noisy, so it is reported, never a failure: a benchmark is
 marked slower when the difference exceeds both TIME_THRESHOLD and the
@@ -31,6 +33,7 @@ import os
 import sys
 
 ALLOCATION_SLACK = 0.5  # bytes per call
+ALLOCATION_SLACK_RATIO = 0.0025  # of the base; a boxed int on a 1.5 kB log call is 1%
 TIME_THRESHOLD = 0.05  # fraction of the base time
 Z_999 = 3.29  # two-sided 99.9% quantile of the normal distribution
 PREFIX = "com.github.tony19.logback.benchmarks."
@@ -83,8 +86,8 @@ def number(value):
 
 
 def percent(base, head):
-    if base == 0:
-        return "0%" if head == 0 else "new"
+    if base < 0.01:  # JMH reports a call that allocates nothing as ~1e-5 B/op
+        return "0%" if head < 0.01 else "new"
     return f"{(head - base) / base * 100:+.1f}%"
 
 
@@ -105,7 +108,8 @@ def compare(args):
         b, h = base[name], head[name]
         b_alloc, h_alloc = mean(b["allocations"]), mean(h["allocations"])
         alloc_delta = percent(b_alloc, h_alloc)
-        if min(h["allocations"]) > max(b["allocations"]) + ALLOCATION_SLACK:
+        slack = max(ALLOCATION_SLACK, ALLOCATION_SLACK_RATIO * b_alloc)
+        if min(h["allocations"]) > max(b["allocations"]) + slack:
             failures.append(name)
             alloc_delta += " ❌"
         row = [name, number(b_alloc), number(h_alloc), alloc_delta]
