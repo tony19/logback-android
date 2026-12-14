@@ -21,9 +21,11 @@ sockets, syslog, email).
   and branch coverage (`./gradlew verifyCoverage`; `scripts/coverage-gaps.py`
   lists what a report misses); a change must come with the tests that keep it
   there.
-- **Upstream parity:** Much of the code mirrors upstream logback. Prefer changes
-  that stay close to upstream behavior and naming so the port remains easy to
-  sync.
+- **Upstream parity:** Much of the code is a port of upstream logback, and is
+  being converted from Java to Kotlin. Ported classes, in either language, keep
+  upstream's class, method and package names and its behavior, so a fix can be
+  found and ported by hand. Textual similarity to upstream is not a goal: do not
+  flag a Kotlin conversion for no longer reading like the upstream Java.
 
 ## What to focus on in reviews
 
@@ -49,8 +51,8 @@ sockets, syslog, email).
 
 ## Style
 
-- Follow the surrounding code's formatting and naming; match upstream logback
-  conventions where the file is a port.
+- Follow the surrounding code's formatting and naming; keep upstream logback's
+  names where the file is a port.
 - Keep public API changes documented (Javadoc) and covered by tests.
 - Prefer small, focused changes; call out unrelated refactors mixed into a PR.
 
