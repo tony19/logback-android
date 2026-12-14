@@ -64,9 +64,9 @@ and prints a table from [`scripts/benchmark-compare.py`](../scripts/benchmark-co
 Never compare times from different machines or different days. That is why the A/B script
 rebuilds and reruns the base every time instead of reading a stored number.
 
-In CI the same script is the **Benchmarks** workflow. It takes about 25 minutes per artifact, so
-it runs only on pull requests labelled `run-benchmarks` (and on manual dispatch), and writes the
-table to the job summary.
+In CI the same script is the **Benchmarks** workflow. It takes about 15 minutes (the two
+artifacts run in parallel), so it runs only on pull requests labelled `run-benchmarks` (and on
+manual dispatch), and writes the table to the job summary.
 
 ## The committed baseline
 
