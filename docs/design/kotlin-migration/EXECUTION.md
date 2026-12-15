@@ -1,9 +1,8 @@
 # Kotlin migration of the core — execution plan
 
 How the design in [`SPEC.md`](SPEC.md) gets carried out, phase by phase. The SPEC is
-authoritative, and its decisions (§5) are not reopened here. Where this plan adds to the SPEC
-or departs from it, it says **Amendment**; each one is an open item for the owner in §4 and can
-be vetoed.
+authoritative, and its decisions (§5) are not reopened here. Where this plan went beyond the
+SPEC, the owner decided (§4) and the SPEC was amended to match.
 
 The plan went through four rounds of adversarial review before any code was written. Facts
 about what Kotlin compiles to were checked against `kotlinc` 2.4.21, not assumed.
@@ -15,9 +14,9 @@ about what Kotlin compiles to were checked against `kotlinc` 2.4.21, not assumed
 | P0 | — | Design (#389) | 1 | — |
 | P1 | M2.1 | Guardrails: API check, Kotlin style gate, minified-size check, serialization pins | 1 (#524) | none; touches no core source |
 | P2 | M1.1, M0.8 | Reproduce #366 and #223 in Java tests, fix or close; 4.0.0 released | 1–2 | — |
-| P3 | M2.2 | Tier A: batches 1–4 (131 files), then a 4.x minor | 4 | P1 merged, P2 done, 4.0.0 out, §4 items 1–3 answered |
+| P3 | M2.2 | Tier A: batches 1–4 (131 files), then a 4.x minor | 4 | P1 merged, P2 done, 4.0.0 out |
 | P4 | M2.3 | Tier B: batches 5–8 (158 files); M1.2 before batch 6; then a 4.x minor | 4 (+1 for M1.2) | P3 released |
-| P5 | M2.4 | Tier C: batches 9–12 (121 files); then a 4.x minor | 4 | P4 released; §4 item 4 answered |
+| P5 | M2.4 | Tier C: batches 9–12 (121 files); then a 4.x minor | 4 | P4 released |
 | P6 | M2.5 | Tier D: batches 13–14 (12 files); device benchmark before and after; then a 4.x minor | 2 | P5 released; reference device named (SPEC §6) |
 | P7 | M2.6 | Idiom pass; breaking changes go to 5.0.0 | several | P6 released |
 
@@ -32,7 +31,6 @@ first (SPEC §3.3), M1.1 lands in Java before batch 1 (decision 9), and batches 
 - 4.0.0 (M0.8) is released.
 - Open toolchain updates (Kotlin plugin, AGP) merge before P3 starts, not during a batch
   (SPEC §8).
-- The owner answers §4 items 1–3.
 - `size-check/reference.properties` is re-pinned to the head of `main` just before batch 1, so
   that Phase 1's Java fixes and the 4.0.0 release do not count as migration growth.
 
@@ -51,8 +49,7 @@ Each batch is one PR against `main`, started only when the previous batch is mer
    - **Statics-only and mixed classes become `open class X { companion object { @JvmStatic … } }`,
      not `object X`.** `object` removes the public constructor and makes the class final;
      `LoaderTest` and `OptionHelperTest` call `new Loader()` and `new OptionHelper()`. A Java
-     private constructor stays private (`EnvUtil`). (SPEC §3.6 says "`object` + `@JvmStatic`"
-     for batch 1. **Amendment**, §4 item 1.)
+     private constructor stays private (`EnvUtil`). (§4 item 1.)
    - **Constants are `const val`** (primitives and strings); other static fields are
      `@JvmField`.
    - **Protected and public instance fields are `@JvmField`** (47 protected ones, such as
@@ -61,11 +58,10 @@ Each batch is one PR against `main`, started only when the previous batch is mer
      where the Java rejected null. A Kotlin not-null parameter throws `NullPointerException`
      before the body runs, where `AppenderAttachableImpl.addAppender` throws
      `IllegalArgumentException` and a test asserts it. Tightening is M2.6 (decision 4). Type
-     parameters stay unbounded (`<T>`, never `<T : Any>`). (SPEC §3.1 allows tightening "where
-     the Java code already threw". **Amendment**, §4 item 2.) Kotlin leaves no choice in two
-     places, and each needs a line in `approved-changes.txt`: the array of a `vararg`, which
-     `apiCheck` exempts, and the parameters of an overridden `java.util` collection method
-     (`addAll(Collection)`), which it does not.
+     parameters stay unbounded (`<T>`, never `<T : Any>`). (§4 item 2.) Kotlin leaves no
+     choice in two places: the array of a `vararg`, which `apiCheck` exempts, and the
+     parameters of an overridden `java.util` collection method (`addAll(Collection)`), which
+     need a line each in `approved-changes.txt`.
    - **A varargs method stays `vararg`.** Passing `(Object[]) null` to it changes from tolerated
      to an NPE (§4 item 3).
    - **Returns** are non-null only for a `final` member whose Java can never return null, and
@@ -74,8 +70,7 @@ Each batch is one PR against `main`, started only when the previous batch is mer
      `FormattingConverter` already handles a null from it). A Kotlin caller sees today's
      `Logger!` and dereferences it, so `Logger?` on `LoggerContext.getLogger` would stop
      compiling in a 4.x minor. Commit 2 never removes a null check on a value that came from an
-     open member. (SPEC §3.1 says "parameters and returns are nullable by default".
-     **Amendment**, §4 item 2.)
+     open member. (§4 item 2.)
    - **Generic parameters keep Java's invariance** with `@JvmSuppressWildcards`
      (`List<@JvmSuppressWildcards Marker>`), including on an override of a Java method, which
      gets a wildcard otherwise (`TurboFilter.decide` and its subclasses). Never `MutableList`
@@ -100,36 +95,36 @@ Each batch is one PR against `main`, started only when the previous batch is mer
 
 After each tier: compare the benchmarks with `benchmarks/baseline/`, and release a 4.x minor.
 
-## 4. Open items for the owner
+## 4. Decisions and what is still open
 
-1. **Utility classes: `open class` with a `companion object`, not `object`** (§3). Before
-   batch 1.
+Decided by the owner on 2026-12-15, in the M2.1 review (#524); recorded as SPEC decisions
+13–17.
+
+1. **Utility classes are `open class` with a `companion object`, not `object`** (§3).
 2. **Nullability in Tiers A–D**: no not-null parameter on an existing public, protected or
-   internal member; returns non-null only where final and never null (§3). Before batch 1.
-3. **What may change in the API within a 4.x minor.** Before batch 1.
-   - Built into `apiCheck`: a `static` method becomes `static final`, which `@JvmStatic` makes
-     unavoidable. A Java subclass that hides the static stops compiling.
+   internal member; returns non-null only where final and never null (§3).
+3. **What may change in the API within a 4.x minor:**
+   - A `static` method becomes `static final`, which `@JvmStatic` makes unavoidable; built into
+     `apiCheck`. A Java subclass that hides the static stops compiling.
    - Additions a conversion produces, which show as drift and are accepted by `apiDump`:
-     `Companion` fields and `X$Companion` classes (statics), `INSTANCE` (`object`),
-     `getEntries()` on every converted enum, and `XKt` facade classes for top-level functions
-     (proposed: none; keep everything in classes).
-   - Changes that need a line each in `approved-changes.txt`. The trial conversion in M2.1
-     (SPEC §3.3) found these for `COWArrayList` as a Kotlin `MutableList`: the
-     `KMutableList` marker interface, final `size()` and `remove(int)` bridges, and not-null
-     parameters on `addAll`, `containsAll`, `removeAll` and `retainAll`. Whether batch 1 keeps
-     it a Kotlin `MutableList` at that price, or leaves `COWArrayList` in Java until M2.6, is
-     the owner's call.
+     `Companion` fields and `X$Companion` classes (statics) and `getEntries()` on every
+     converted enum. No `XKt` facade classes: everything stays in classes.
+   - `COWArrayList` converts in batch 1 as a Kotlin `MutableList`, with the nine differences
+     Kotlin gives no way around, each a line in `approved-changes.txt`: the `KMutableList`
+     marker interface (in the supertypes and in the class signature), final `size()` and
+     `remove(int)` bridges, and not-null parameters on `addAll` (both), `containsAll`,
+     `removeAll` and `retainAll`. Its constructor and `toArray(T[])` keep nullable parameters.
    - Behavior: `(Object[]) null` passed to a varargs method becomes an NPE.
-4. **`-jvm-default`.** With the Kotlin 2.4 default, a converted interface that has a method
-   body also gets a public `X$DefaultImpls` class; once shipped, removing it is a break.
-   `-jvm-default=no-compatibility` reproduces the Java shape exactly and changes nothing that
-   ships today, since no current Kotlin class has one. The only Java `default` method is
-   `ILoggingEvent.getMarkerList()` (batch 9). Before batch 3 (`core/spi`), in case a conversion
-   wants a body in an interface earlier.
-5. **Nothing but review stops an edit to `pre-migration.api` or `pre-migration.signatures`.**
-   The diff is loud, and `./gradlew apiSnapshot` at the reference revision reproduces both
-   files for comparison. A CI rule that fails any PR touching them is cheap to add if wanted.
-6. **The reference device** (SPEC §6), before P6.
+4. **`-jvm-default=no-compatibility`**, set in M2.1. A converted interface with a method body
+   compiles to a JVM default method and nothing else, as javac does it; the compiler's default
+   mode would add a public `X$DefaultImpls` class that could not be dropped later. The only
+   Java `default` method today is `ILoggingEvent.getMarkerList()` (batch 9).
+5. **CI holds the frozen files.** A pull request that changes or deletes `pre-migration.api`
+   or `pre-migration.signatures` fails (`scripts/check-frozen-api.sh`).
+
+Still open:
+
+- **The reference device** (SPEC §6), before P6.
 
 ## 5. Risks of executing this with agents
 

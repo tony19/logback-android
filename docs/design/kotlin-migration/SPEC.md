@@ -65,9 +65,13 @@ of a converted class can still be followed back to the port.
 - **Keep Java's null-tolerance.** logback tolerates null widely (`OptionHelper`, pattern
   converters, appender attach/detach). Turning a tolerated null into a `NullPointerException`
   from a non-null Kotlin parameter is the most likely way this migration breaks an app at run
-  time. Public parameters and returns are **nullable by default** and tightened only where the
-  Java code already threw or documented non-null. No `!!`; no `lateinit` on a property Joran
-  sets by reflection.
+  time. In Tiers A–D **no parameter of a public, protected or internal member becomes
+  not-null**, even where the Java code rejected null: a Kotlin not-null parameter throws
+  `NullPointerException` before the body runs, where the Java threw something else
+  (`AppenderAttachableImpl.addAppender` throws `IllegalArgumentException`, and a test asserts
+  it). A return is non-null only on a `final` member that can never return null; open and
+  abstract members return nullable. `apiCheck` enforces the parameter half. Tightening is
+  M2.6 (decision 14). No `!!`; no `lateinit` on a property Joran sets by reflection.
 - **Both floors hold.** Converted code compiles to Java 8 bytecode for the `jdk8` flavor and
   calls no library API newer than Java 8 or Android API 21 without an `SDK_INT` guard. Kotlin
   does not check this; Android Lint's `NewApi` does, and stays an error for both flavors.
@@ -116,8 +120,9 @@ still to come.
   - `logback-android.api` is the current API, rewritten by `./gradlew apiDump`. A difference
     from it is *drift*; refreshing it is how an addition gets reviewed.
   - `pre-migration.api` and `pre-migration.signatures` were taken from the unconverted library
-    and are never edited: they are the reference for the whole migration, and `apiDump` cannot
-    clear a difference from them. The second file holds what the dump's text format cannot
+    and are never edited: they are the reference for the whole migration, `apiDump` cannot
+    clear a difference from them, and CI fails a pull request that touches them (decision
+    17). The second file holds what the dump's text format cannot
     say: generic signatures, `throws` clauses, constant values, varargs, and which parameters
     are not-null.
   - `approved-changes.txt` holds each accepted difference from the frozen files as one exact
@@ -214,7 +219,7 @@ land in order.
 | # | Batch | Files | Watch for |
 |---|---|---:|---|
 | | **Tier A — core leaves (M2.2)** | | |
-| 1 | `core/util` | 26 | Statics (`OptionHelper`, `Loader`, `CachingDateFormatter`) → `object` + `@JvmStatic`; `FileUtil` calls into the Android layer; classloader handling in `Loader` |
+| 1 | `core/util` | 26 | Statics (`OptionHelper`, `Loader`, `CachingDateFormatter`) → `open class` with a `companion object` and `@JvmStatic` (decision 13); `COWArrayList` as a Kotlin `MutableList` (decision 15); `FileUtil` calls into the Android layer; classloader handling in `Loader` |
 | 2 | `core/{helpers,hook,property,boolex,filter,encoder,html,read,recovery,subst}` | 31 | `subst` is the `${...}` parser, with subtle tokenizer behavior; `recovery` holds the resilient output streams that file and syslog appenders write through |
 | 3 | `core/status`, `core/spi` | 29 | `ContextAwareBase` and `ContextAware` have the highest fan-in in the codebase; `FilterReply`, `LifeCycle` are implemented from Java tests and by users |
 | 4 | `core/pattern` (+ `color`, `parser`, `util`) | 45 | Converters are instantiated by class name: exact FQCNs and public no-arg constructors |
@@ -260,7 +265,8 @@ Each batch PR confirms these for every converted file.
 **Java interop:**
 
 - [ ] Statics: `companion object` with `@JvmStatic` methods and `@JvmField` or `const` fields,
-      so Java call sites compile unchanged.
+      so Java call sites compile unchanged. The class stays an `open class`, never an `object`,
+      which would remove its public constructor.
 - [ ] Package-private members used by same-package tests: `internal`, with `@JvmName` where
       Kotlin would mangle the name.
 - [ ] Single-method interfaces implemented from Java: `fun interface`.
@@ -289,7 +295,8 @@ Each batch PR confirms these for every converted file.
 
 **Nullability:**
 
-- [ ] Public parameters and returns are nullable unless the Java code rejected null.
+- [ ] No parameter of a public, protected or internal member is not-null; a return is non-null
+      only on a final member that never returns null (§3.1).
 - [ ] No `!!`; no `lateinit` on a property Joran sets.
 
 **Hygiene:**
@@ -359,6 +366,28 @@ Each batch PR confirms these for every converted file.
     M2.1 calls the dumper they share directly (§3.3).
 12. **The Java tests stay Java**, after the migration as well, at least until a later major
     version (§3.4).
+13. **A class of statics becomes an `open class` with a `companion object`, not an `object`.**
+    `object` removes the public constructor and makes the class final; `LoaderTest` and
+    `OptionHelperTest` call `new Loader()` and `new OptionHelper()`, and so may users.
+14. **No nullability is tightened in Tiers A–D** (§3.1): no not-null parameter on an existing
+    public, protected or internal member, and non-null returns only on final members that
+    never return null. An earlier draft allowed tightening where the Java already threw; that
+    changes which exception is thrown. Tightening is M2.6.
+15. **What a 4.x minor may change in the Java API**, all of it Kotlin's doing rather than a
+    choice: a `static` method becomes `static final`; `Companion` fields, `X$Companion`
+    classes and enum `getEntries()` are added; `(Object[]) null` passed to a varargs method
+    throws; and `COWArrayList`, as a Kotlin `MutableList`, gains the `KMutableList` marker
+    interface, final `size()` and `remove(int)`, and not-null parameters on five overridden
+    collection methods. Everything else is held by `apiCheck`, and each exception to it is a
+    line in `approved-changes.txt`. No top-level functions, so no `XKt` classes.
+16. **`-jvm-default=no-compatibility`**, set in M2.1: an interface method with a body compiles
+    to a JVM default method and nothing else, as javac does it. The compiler's default mode
+    also emits a public `X$DefaultImpls` class, which the Java interface never had and which
+    could not be removed once shipped. Setting it changed only the Kotlin metadata of the two
+    existing Kotlin interfaces (`Clock`, `SQLiteLogCleaner`); their members and bytecode are
+    the same, and neither had a `DefaultImpls`.
+17. **CI holds the frozen API files**: a pull request that changes or deletes
+    `pre-migration.api` or `pre-migration.signatures` fails (`scripts/check-frozen-api.sh`).
 
 ## 6. Open questions
 

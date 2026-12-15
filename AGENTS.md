@@ -19,7 +19,8 @@ Project facts and review focus areas are in
   [`benchmarks/README.md`](benchmarks/README.md).
 - `./gradlew apiCheck` holds the public API of both artifacts to
   [`logback-android/api/`](logback-android/api/README.md). Run `./gradlew apiDump` after adding
-  public API. Never edit `pre-migration.api` or `pre-migration.signatures`; a line added to
+  public API. Never edit `pre-migration.api` or `pre-migration.signatures` (CI fails a pull
+  request that does); a line added to
   `approved-changes.txt` is named in the PR description, for the owner to accept in review.
 - Kotlin sources pass `./gradlew ktlintCheck` (`ktlintFormat` fixes most findings). The test
   fixtures in `logback-android/src/test/input/serialization/` are never regenerated.
