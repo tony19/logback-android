@@ -1,10 +1,12 @@
 // Public API dump and check (M2.1; docs/design/kotlin-migration/SPEC.md §3.3).
 // Applied from logback-android/build.gradle. See logback-android/api/README.md.
 //
-// The Kotlin Gradle plugin's ABI validation and the binary-compatibility-
-// validator plugin both wire a single compilation named `release`, and this
-// project's variants are jdk11Release and jdk8Release, so neither can dump
-// them. These tasks run gradle/api-check/ApiTool.java instead, on a class
+// The binary-compatibility-validator plugin 0.18.1 applies to this build but
+// registers no api* tasks for :logback-android (observed; it appears to look
+// for a variant named `release`, while this project's are jdk11Release and
+// jdk8Release). The Kotlin Gradle plugin's ABI validation is reported to wire
+// only a `release` compilation too, but was not tried here. These tasks run
+// gradle/api-check/ApiTool.java instead, on a class
 // path of its own (the Kotlin Build Tools ABI validator, which is what those
 // plugins use underneath, plus ASM), against the classes.jar inside each
 // flavor's release AAR: exactly what is published, Java and Kotlin alike.

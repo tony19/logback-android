@@ -146,8 +146,8 @@ public final class ApiTool {
 
   private static int check(Map<String, List<String>> opts) throws IOException {
     List<Flavor> flavors = flavors(opts);
-    Dump committed = Dump.parse(read(Paths.get(one(opts, "api"))), "logback-android.api");
     String committedText = read(Paths.get(one(opts, "api")));
+    Dump committed = Dump.parse(committedText, "logback-android.api");
     Dump frozen = Dump.parse(read(Paths.get(one(opts, "frozen-api"))), "pre-migration.api");
     Map<String, Fact> frozenFacts = readSignatures(Paths.get(one(opts, "frozen-signatures")));
     List<Approval> approvals = readApprovals(Paths.get(one(opts, "approved")));
@@ -189,7 +189,7 @@ public final class ApiTool {
     for (Map.Entry<String, Set<String>> e : violations.entrySet()) {
       if (!approvedKeys.contains(e.getKey())) {
         unapproved.add(e.getKey() + " | <reason>"
-            + (e.getValue().size() == flavors.size() ? "" : "   (only in " + String.join(", ", e.getValue()) + ")"));
+            + (e.getValue().size() == flavors.size() ? "" : "\n    (occurs only in " + String.join(", ", e.getValue()) + ")"));
       }
     }
     if (!unapproved.isEmpty()) {
@@ -321,8 +321,8 @@ public final class ApiTool {
       out.add(where + " | access: " + old.modifiers + " -> " + now.modifiers);
     }
     if (!old.supertypes.equals(now.supertypes)) {
-      out.add(where + " | supertypes: " + String.join(", ", old.supertypes) + " -> "
-          + String.join(", ", now.supertypes));
+      out.add(where + " | supertypes: " + listOrNone(old.supertypes) + " -> "
+          + listOrNone(now.supertypes));
     }
     compareFacts(where, frozenByMember.getOrDefault(where, Collections.emptyMap()),
         curByMember.getOrDefault(where, Collections.emptyMap()), false, null, out);
@@ -355,6 +355,10 @@ public final class ApiTool {
       }
       out.add(where + " | " + name + ": " + (o == null ? NONE : o) + " -> " + (n == null ? NONE : n));
     }
+  }
+
+  private static String listOrNone(Set<String> set) {
+    return set.isEmpty() ? NONE : String.join(", ", set);
   }
 
   private static String withFinal(String mods) {
