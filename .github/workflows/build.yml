@@ -83,6 +83,11 @@ jobs:
           check logback-android/build/outputs/aar/logback-android-jdk11-release.aar 55
           check logback-android/build/outputs/aar/logback-android-jdk8-release.aar 52
 
+      - name: Check the public API
+        # Compares both flavors' release classes with the API dump and the
+        # frozen pre-migration API; see logback-android/api/README.md
+        run: ./gradlew apiCheck
+
       - name: Lint
         run: ./gradlew lint
 
