@@ -1,5 +1,4 @@
 apply plugin: 'maven-publish'
-apply plugin: 'signing'
 
 group = PUBLISH_GROUP_ID
 version = PUBLISH_VERSION
@@ -31,6 +30,16 @@ def configurePom = { pomHandler ->
 
 afterEvaluate {
     publishing {
+        // Releases are published here first; JReleaser then signs this
+        // directory's contents and deploys them to Maven Central (see
+        // gradle/jreleaser.gradle). Nothing here is signed by Gradle.
+        repositories {
+            maven {
+                name = 'staging'
+                url = rootProject.layout.buildDirectory.dir('staging-deploy')
+            }
+        }
+
         publications {
             // Modern JDK build: Java 11 bytecode, minSdk 26
             release(MavenPublication) {
@@ -61,23 +70,5 @@ afterEvaluate {
                 pom { configurePom(it) }
             }
         }
-    }
-}
-
-signing {
-    def signingKey = rootProject.ext["signing.key"]
-    // Only sign when a signing key is configured (release CI sets SIGNING_KEY).
-    // Without this guard, `sign publishing.publications` attaches unmet `.asc`
-    // artifacts to the publication, so `publishToMavenLocal` fails when no keys
-    // are present. Skipping signing lets the logback-android CI (and local
-    // developers) deploy the build-under-test to mavenLocal for logback-test-app.
-    required { signingKey }
-    if (signingKey) {
-        useInMemoryPgpKeys(
-                rootProject.ext["signing.keyId"],
-                signingKey,
-                rootProject.ext["signing.password"],
-        )
-        sign publishing.publications
     }
 }

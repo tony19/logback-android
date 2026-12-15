@@ -2,7 +2,7 @@
 #
 # Releases logback-android and logback-android-jdk8. Publishing to Maven
 # Central happens in CI (.github/workflows/release.yml) when the release tag is
-# pushed, so no signing key or Sonatype token is needed on this machine.
+# pushed, so no signing key or Central Portal token is needed on this machine.
 #
 # Usage:
 #   scripts/release.sh prepare [VERSION]

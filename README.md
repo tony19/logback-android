@@ -176,17 +176,18 @@ The file is output to:
 
 ## Release
 
-Releases are published to Maven Central by the [Release workflow](.github/workflows/release.yml) when a `v_<version>` tag is pushed. `scripts/release.sh` opens the PRs and pushes the tag; it needs `git` and the GitHub CLI (`gh`), but no signing key or Sonatype credentials.
+Releases are published to Maven Central with [JReleaser](https://jreleaser.org) by the [Release workflow](.github/workflows/release.yml) when a `v_<version>` tag is pushed. The workflow stages both artifacts with `./gradlew publish`, then `./gradlew jreleaserFullRelease` signs them, deploys them through the Central Portal and drafts the GitHub release with a changelog and the AARs ([`gradle/jreleaser.gradle`](gradle/jreleaser.gradle)). `scripts/release.sh` opens the PRs and pushes the tag; it needs `git` and the GitHub CLI (`gh`), but no signing key or Central Portal token.
 
 1. **One-time setup:** in the repository's Settings > Environments, create an environment named `release`, add yourself as a required reviewer, and add these secrets to it:
 
    | Secret | Value |
    |---|---|
-   | `SIGNING_KEY_ID` | last 8 hex digits of the signing key's ID, from `gpg --list-keys` |
-   | `SIGNING_KEY` | output of `gpg --export-secret-keys <SIGNING_KEY_ID> \| base64` |
-   | `SIGNING_PASSWORD` | the key's passphrase (can be empty) |
-   | `OSSRH_USERNAME`, `OSSRH_PASSWORD` | a Central Portal user token (https://central.sonatype.com/account > Generate User Token) |
-   | `SONATYPE_STAGING_PROFILE_ID` | `b2413418ab44f` |
+   | `JRELEASER_MAVENCENTRAL_USERNAME`, `JRELEASER_MAVENCENTRAL_PASSWORD` | a Central Portal user token (https://central.sonatype.com/account > Generate User Token) |
+   | `JRELEASER_GPG_PUBLIC_KEY` | output of `gpg --armor --export <KEY_ID>` |
+   | `JRELEASER_GPG_SECRET_KEY` | output of `gpg --armor --export-secret-keys <KEY_ID>` |
+   | `JRELEASER_GPG_PASSPHRASE` | the key's passphrase (can be empty) |
+
+   The public key must be on a keyserver (e.g. `gpg --keyserver keys.openpgp.org --send-keys <KEY_ID>`) so Maven Central can verify the signatures.
 
 2. On an up-to-date `main`, open the release PR. It sets the release version (the current version without `-SNAPSHOT`, or the one given, e.g. `prepare 4.0.0`) in `gradle.properties` and this README:
 
@@ -208,4 +209,11 @@ Releases are published to Maven Central by the [Release workflow](.github/workfl
 
 Both commands accept `DRY_RUN=1` to print the commit, push, tag and PR steps instead of running them.
 
-To publish from your own machine instead, put the same values in `local.properties` (`signing.keyId`, `signing.key`, `signing.password`, `ossrhUsername`, `ossrhPassword`, `sonatypeStagingProfileId`) and run `./gradlew --no-configuration-cache publishToSonatype closeAndReleaseSonatypeStagingRepository` on the release commit.
+To release from your own machine instead, export the same `JRELEASER_*` variables plus `JRELEASER_GITHUB_TOKEN` (a token that can create releases) and run, on the tagged release commit:
+
+```sh
+./gradlew --no-configuration-cache publish
+./gradlew --no-configuration-cache jreleaserFullRelease
+```
+
+Add `--dryrun` to the second command to sign and build the bundle and changelog without uploading or releasing anything.

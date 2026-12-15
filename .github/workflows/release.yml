@@ -1,16 +1,16 @@
 name: Release
 
-# Publishes logback-android and logback-android-jdk8 to Maven Central when a
-# release tag (v_<version>) is pushed, then drafts the GitHub release.
+# Publishes logback-android and logback-android-jdk8 to Maven Central with
+# JReleaser when a release tag (v_<version>) is pushed, then drafts the GitHub
+# release. gradle/jreleaser.gradle holds the JReleaser configuration.
 #
 # scripts/release.sh opens the release PR and, once it is merged, pushes the
 # tag. The job runs in the `release` environment, so it waits for a required
-# reviewer to approve it, and only it can read the signing and Central Portal
-# secrets stored there:
-#   SIGNING_KEY_ID, SIGNING_KEY, SIGNING_PASSWORD (may be empty),
-#   OSSRH_USERNAME, OSSRH_PASSWORD (a Central Portal user token),
-#   SONATYPE_STAGING_PROFILE_ID
-# gradle/publish-root.gradle reads them from the environment.
+# reviewer to approve it, and only it can read the secrets stored there:
+#   JRELEASER_MAVENCENTRAL_USERNAME, JRELEASER_MAVENCENTRAL_PASSWORD
+#       a Central Portal user token
+#   JRELEASER_GPG_PUBLIC_KEY, JRELEASER_GPG_SECRET_KEY (both ASCII-armored),
+#   JRELEASER_GPG_PASSPHRASE (may be empty)
 
 on:
   push:
@@ -28,7 +28,7 @@ jobs:
   publish:
     name: Publish to Maven Central
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     environment: release
     permissions:
       contents: write # draft the GitHub release
@@ -36,6 +36,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          # JReleaser reads the history since the previous tag for the changelog.
           fetch-depth: 0
           persist-credentials: false
 
@@ -60,16 +61,15 @@ jobs:
 
       - name: Check the secrets
         env:
-          SIGNING_KEY_ID: ${{ secrets.SIGNING_KEY_ID }}
-          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
-          OSSRH_USERNAME: ${{ secrets.OSSRH_USERNAME }}
-          OSSRH_PASSWORD: ${{ secrets.OSSRH_PASSWORD }}
-          SONATYPE_STAGING_PROFILE_ID: ${{ secrets.SONATYPE_STAGING_PROFILE_ID }}
+          JRELEASER_MAVENCENTRAL_USERNAME: ${{ secrets.JRELEASER_MAVENCENTRAL_USERNAME }}
+          JRELEASER_MAVENCENTRAL_PASSWORD: ${{ secrets.JRELEASER_MAVENCENTRAL_PASSWORD }}
+          JRELEASER_GPG_PUBLIC_KEY: ${{ secrets.JRELEASER_GPG_PUBLIC_KEY }}
+          JRELEASER_GPG_SECRET_KEY: ${{ secrets.JRELEASER_GPG_SECRET_KEY }}
         run: |
-          # Without SIGNING_KEY the build skips signing, and Maven Central
-          # rejects the unsigned artifacts only after the upload.
+          # Fail before the build rather than after it.
           missing=
-          for name in SIGNING_KEY_ID SIGNING_KEY OSSRH_USERNAME OSSRH_PASSWORD SONATYPE_STAGING_PROFILE_ID; do
+          for name in JRELEASER_MAVENCENTRAL_USERNAME JRELEASER_MAVENCENTRAL_PASSWORD \
+                      JRELEASER_GPG_PUBLIC_KEY JRELEASER_GPG_SECRET_KEY; do
             [ -n "$(printenv "$name")" ] || missing="$missing $name"
           done
           if [ -n "$missing" ]; then
@@ -91,31 +91,39 @@ jobs:
         with:
           cache-disabled: true
 
-      - name: Publish to Maven Central
-        env:
-          SIGNING_KEY_ID: ${{ secrets.SIGNING_KEY_ID }}
-          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
-          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-          OSSRH_USERNAME: ${{ secrets.OSSRH_USERNAME }}
-          OSSRH_PASSWORD: ${{ secrets.OSSRH_PASSWORD }}
-          SONATYPE_STAGING_PROFILE_ID: ${{ secrets.SONATYPE_STAGING_PROFILE_ID }}
-        run: >-
-          ./gradlew --no-configuration-cache
-          publishToSonatype closeAndReleaseSonatypeStagingRepository
+      # Stages both publications, with their sources and javadoc jars, in
+      # build/staging-deploy. Nothing leaves the runner yet.
+      - name: Build and stage
+        run: ./gradlew --no-configuration-cache publish
 
-      - name: Draft the GitHub release
+      # Signs the staged files, deploys them to Maven Central through the
+      # Central Portal and waits until they are published, then drafts the
+      # GitHub release for the tag with a changelog and both AARs.
+      - name: Release with JReleaser
         env:
-          GH_TOKEN: ${{ github.token }}
+          JRELEASER_MAVENCENTRAL_USERNAME: ${{ secrets.JRELEASER_MAVENCENTRAL_USERNAME }}
+          JRELEASER_MAVENCENTRAL_PASSWORD: ${{ secrets.JRELEASER_MAVENCENTRAL_PASSWORD }}
+          JRELEASER_GPG_PUBLIC_KEY: ${{ secrets.JRELEASER_GPG_PUBLIC_KEY }}
+          JRELEASER_GPG_SECRET_KEY: ${{ secrets.JRELEASER_GPG_SECRET_KEY }}
+          JRELEASER_GPG_PASSPHRASE: ${{ secrets.JRELEASER_GPG_PASSPHRASE }}
+          JRELEASER_GITHUB_TOKEN: ${{ github.token }}
+        run: ./gradlew --no-configuration-cache jreleaserFullRelease
+
+      # JReleaser masks secrets in its trace log.
+      - name: Upload the JReleaser log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: jreleaser-log
+          path: |
+            build/jreleaser/trace.log
+            build/jreleaser/output.properties
+          if-no-files-found: ignore
+
+      - name: Summarize
+        env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            --repo "$GITHUB_REPOSITORY" \
-            --verify-tag \
-            --draft \
-            --title "$GITHUB_REF_NAME" \
-            --generate-notes \
-            "logback-android/build/outputs/aar/logback-android-jdk11-release.aar#logback-android-$VERSION.aar" \
-            "logback-android/build/outputs/aar/logback-android-jdk8-release.aar#logback-android-jdk8-$VERSION.aar"
           {
             echo "Published $GITHUB_REF_NAME to Maven Central. It can take up to an hour to appear at"
             echo "https://repo1.maven.org/maven2/com/github/tony19/logback-android/$VERSION/"
