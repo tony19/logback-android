@@ -314,9 +314,6 @@ public final class ApiTool {
       Map<String, Map<String, String>> frozenByMember, Map<String, Map<String, String>> curByMember,
       Set<String> out) {
     String where = old.name + " | " + HEADER;
-    if (!old.kind.equals(now.kind)) {
-      out.add(where + " | kind: " + old.kind + " -> " + now.kind);
-    }
     if (!old.modifiers.equals(now.modifiers)) {
       out.add(where + " | access: " + old.modifiers + " -> " + now.modifiers);
     }
@@ -388,8 +385,10 @@ public final class ApiTool {
 
   static final class ApiClass {
     String name;
-    String kind;       // class or interface
-    String modifiers;  // as printed, e.g. "public abstract"
+    // Everything before the final "class" keyword, as printed. The dump writes
+    // every header as "<modifiers> class <name>", so "interface" and
+    // "annotation" are modifiers here, e.g. "public abstract interface".
+    String modifiers;
     final Set<String> supertypes = new TreeSet<>();  // superclass and interfaces together
     final Map<String, Member> members = new LinkedHashMap<>();
   }
@@ -439,9 +438,8 @@ public final class ApiTool {
           }
           cur = new ApiClass();
           cur.name = t[t.length - 1];
-          cur.kind = t[t.length - 2];
-          if (!cur.kind.equals("class") && !cur.kind.equals("interface")) {
-            throw new IllegalStateException(what + ":" + n + ": unknown class kind: " + line);
+          if (!t[t.length - 2].equals("class")) {
+            throw new IllegalStateException(what + ":" + n + ": header does not end in `class <name>`: " + line);
           }
           cur.modifiers = String.join(" ", Arrays.copyOfRange(t, 0, t.length - 2));
           if (supers != null) {
@@ -471,9 +469,9 @@ public final class ApiTool {
       } else if (y == null) {
         out.add("- class " + c);
       } else {
-        if (!x.modifiers.equals(y.modifiers) || !x.kind.equals(y.kind) || !x.supertypes.equals(y.supertypes)) {
-          out.add("~ class " + c + ": " + x.modifiers + " " + x.kind + " " + x.supertypes + " -> "
-              + y.modifiers + " " + y.kind + " " + y.supertypes);
+        if (!x.modifiers.equals(y.modifiers) || !x.supertypes.equals(y.supertypes)) {
+          out.add("~ class " + c + ": " + x.modifiers + " " + x.supertypes + " -> "
+              + y.modifiers + " " + y.supertypes);
         }
         Set<String> keys = new TreeSet<>(x.members.keySet());
         keys.addAll(y.members.keySet());

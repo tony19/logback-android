@@ -34,7 +34,8 @@ the contract and needs the owner's explicit sign-off.
 For every class in `pre-migration.api`, in each flavor (class by class: a member line such as
 `public fun stop ()V` does not name its class and appears in dozens of them):
 
-- the class still exists, with the same kind (class or interface), modifiers and set of
+- the class still exists, with the same modifiers (which include `interface` and `annotation`, so an interface that
+  becomes a class is an `access` change) and the same set of
   supertypes (superclass and interfaces);
 - every member still exists with the same modifiers;
 - the same generic `Signature` of the class and of each member (a Kotlin `List<Marker>`
@@ -64,7 +65,7 @@ One line per accepted difference, naming exactly one fact:
     <internal class name> | <name><descriptor> or header | <fact>: <old> -> <new> | <reason>
 
 `apiCheck` prints the line for each difference it finds (`<reason>` to be filled in). Facts
-are `access`, `kind`, `supertypes`, `member` (present -> removed), `class` (present -> removed),
+are `access`, `supertypes`, `member` (present -> removed), `class` (present -> removed),
 `signature`, `exceptions`, `constant`, `varargs` and `not-null parameter <index>`; a fact that
 is absent reads `(none)`. Approving one fact of a member does not approve another, nor its later
 removal. A line that matches no difference that still occurs fails the check, so approvals
