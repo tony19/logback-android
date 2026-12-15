@@ -1,3 +1,9 @@
 include ':logback-android'
 // JMH benchmarks of the published library classes; not published itself.
 include ':benchmarks'
+// A minimal app that measures what the library adds to an R8-minified APK
+// (scripts/size-check.sh); not published. Opt-in, so that ordinary builds do
+// not configure an application module.
+if (providers.gradleProperty('sizeCheck').isPresent()) {
+    include ':size-check'
+}

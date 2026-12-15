@@ -276,3 +276,8 @@ apply from: "${rootProject.projectDir}/gradle/publish-module.gradle"
 // Checkstyle + PMD static analysis (run on every PR by
 // .github/workflows/static-analysis.yml). No-op unless -PstaticAnalysis is set.
 apply from: "${rootProject.projectDir}/gradle/static-analysis.gradle"
+
+// Guardrails of the Kotlin migration (docs/design/kotlin-migration/SPEC.md
+// §3.3): the public API dump and its check, and the Kotlin style gate.
+apply from: "${rootProject.projectDir}/gradle/api-check.gradle"
+apply from: "${rootProject.projectDir}/gradle/kotlin-style.gradle"
