@@ -3,3 +3,9 @@
 
 # Windows launcher must keep CRLF to run under cmd.exe.
 *.bat text eol=crlf
+
+# The public API reference is compared byte for byte, and parsed line by line.
+/logback-android/api/* text eol=lf
+
+# Golden serialized streams.
+*.ser binary
