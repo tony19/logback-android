@@ -1,0 +1,107 @@
+// A minimal app that measures what logback-android adds to an R8-minified
+// APK. It is built six times (jdk flavor x lib flavor) and compared by
+// scripts/size-check.py; see size-check/README.md. Not published, and only
+// part of the build with -PsizeCheck (see settings.gradle).
+//
+// Properties (scripts/size-check.sh sets them):
+//   currentAarJdk11, currentAarJdk8      the AAR built from this checkout
+//   referenceAarJdk11, referenceAarJdk8  the AAR of the reference revision
+// The current AARs default to the library's own release output.
+plugins {
+    id 'com.android.application'
+}
+
+// The library's pins are read from its build script, so that they are stated
+// once: the standard library its Kotlin classes need at run time, and the
+// SLF4J API it exposes. A file dependency carries no POM, so both are
+// declared here, identically for the two library flavors.
+evaluationDependsOn(':logback-android')
+def kotlinStdlibVersion = project(':logback-android').kotlin.coreLibrariesVersion
+
+def aarFile = { String name, String defaultPath ->
+    def path = providers.gradleProperty(name).orNull
+    if (path == null && defaultPath == null) {
+        return null
+    }
+    return rootProject.file(path != null ? path : defaultPath)
+}
+
+android {
+    namespace 'com.github.tony19.logback.sizecheck'
+    compileSdk = 35
+
+    flavorDimensions = ['jdk', 'lib']
+    productFlavors {
+        jdk11 {
+            dimension = 'jdk'
+            minSdk = 26
+        }
+        jdk8 {
+            dimension = 'jdk'
+            minSdk = 21
+        }
+        // No library: the app alone, which the other two are measured over.
+        without {
+            dimension = 'lib'
+        }
+        // The library as built from this checkout.
+        current {
+            dimension = 'lib'
+        }
+        // The library as built from the reference revision.
+        reference {
+            dimension = 'lib'
+        }
+    }
+
+    // current and reference are the same app; they differ only in the AAR.
+    sourceSets {
+        current {
+            java.srcDirs = ['src/withLibrary/java']
+            assets.srcDirs = ['src/withLibrary/assets']
+        }
+        reference {
+            java.srcDirs = ['src/withLibrary/java']
+            assets.srcDirs = ['src/withLibrary/assets']
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
+    }
+
+    buildFeatures {
+        buildConfig = false
+        resValues = false
+        shaders = false
+    }
+
+    buildTypes {
+        release {
+            // The default optimize rules, as an app would use them. The
+            // library's own rules arrive from inside its AAR.
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+}
+
+// Both library flavors get the same dependencies; only the AAR differs.
+['jdk11', 'jdk8'].each { jdk ->
+    def cap = jdk.capitalize()
+    def current = aarFile("currentAar${cap}",
+            "logback-android/build/outputs/aar/logback-android-${jdk}-release.aar")
+    def reference = aarFile("referenceAar${cap}", null)
+    [current: current, reference: reference].each { lib, aar ->
+        // AGP creates this configuration only when it creates the variant,
+        // which is after this script runs; it adopts one that exists.
+        def config = "${jdk}${lib.capitalize()}Implementation"
+        configurations.maybeCreate(config)
+        dependencies.add(config, "org.slf4j:slf4j-api:${slf4jVersion}")
+        dependencies.add(config, "org.jetbrains.kotlin:kotlin-stdlib:${kotlinStdlibVersion}")
+        if (aar != null) {
+            dependencies.add(config, files(aar))
+        }
+    }
+}
