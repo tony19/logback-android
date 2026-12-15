@@ -243,7 +243,11 @@ tasks.withType(Test).configureEach {
     // to a fixture alone leaves the test task up to date (or restored from
     // the build cache) and reported as passing. The frozen serialization
     // streams in src/test/input/serialization are checked only by their test.
-    inputs.dir('src/test/input').withPropertyName('testInput').withPathSensitivity(PathSensitivity.RELATIVE)
+    // compress1.txt and compress2.txt are copies CompressTest writes there
+    // (git-ignored); as inputs they would differ between a fresh clone and a
+    // tree the tests have run in.
+    inputs.files(fileTree('src/test/input') { exclude 'compress1.txt', 'compress2.txt' })
+        .withPropertyName('testInput').withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir('src/test/witness').withPropertyName('testWitness').withPathSensitivity(PathSensitivity.RELATIVE)
 
     retry {

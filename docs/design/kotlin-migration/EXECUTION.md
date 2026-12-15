@@ -139,4 +139,4 @@ After each tier: compare the benchmarks with `benchmarks/baseline/`, and release
 | A regenerated file turns a red check green and launders a break | The frozen `pre-migration.*` files, compared class by class and member by member, with every accepted difference a reviewed line; serialization fixtures with no regeneration switch |
 | Parallel workers edit the same files | File ownership per group; shared docs and build files belong to whoever integrates |
 | A gate that never fails | Each gate was shown to fail on a seeded break when it was built (the API check's list is in `logback-android/api/README.md`); repeat them after changing a gate |
-| Toolchain churn moves the size numbers | The size reference is rebuilt and measured in the same run |
+| Toolchain churn moves the size numbers | The size reference is rebuilt and measured in the same run, with the same JDK and R8; a Kotlin plugin or AGP bump is merged between batches, where its own PR shows what it costs |

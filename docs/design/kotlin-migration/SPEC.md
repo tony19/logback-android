@@ -158,9 +158,12 @@ still to come.
   `./scripts/size-check.sh` reports the DEX bytes each adds over the app without the library
   and fails when this tree adds over 2% more than the reference; the CI job posts the table
   to its summary. The reference is rebuilt in the same run rather than read from a stored
-  number, so a toolchain change moves both sides. `size-check/baseline.md` has the first
-  figures (452,532 bytes for jdk11, 454,004 for jdk8). It is also the first automated
-  minified build, which R7 lacked; nothing runs the minified app yet.
+  number, so both sides share the JDK, R8 and `kotlin-stdlib`. They do not share the library's
+  own build: the reference is compiled by its revision's Kotlin plugin and AGP, so a bump of
+  either can move the figure by itself, and shows in that bump's PR. `size-check/baseline.md`
+  has the first figures (453,980 bytes for jdk11 and 455,456 for jdk8 on CI's JDK 17; about
+  1,450 fewer when JDK 21 compiles the library). It is also the first automated minified
+  build, which R7 lacked; nothing runs the minified app yet.
 - **Serialized form (M2.1).** `SerializationPinsTest` pins, for each of the 35 `Serializable`
   classes, its `serialVersionUID`, its serializable fields in stream order, and the presence
   and visibility of `writeObject`, `readObject`, `readResolve` and `writeReplace`; and it reads
