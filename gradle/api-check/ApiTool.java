@@ -188,7 +188,8 @@ public final class ApiTool {
     List<String> unapproved = new ArrayList<>();
     for (Map.Entry<String, Set<String>> e : violations.entrySet()) {
       if (!approvedKeys.contains(e.getKey())) {
-        unapproved.add(e.getKey() + "  [" + String.join(", ", e.getValue()) + "]");
+        unapproved.add(e.getKey() + " | <reason>"
+            + (e.getValue().size() == flavors.size() ? "" : "   (only in " + String.join(", ", e.getValue()) + ")"));
       }
     }
     if (!unapproved.isEmpty()) {
@@ -197,8 +198,8 @@ public final class ApiTool {
       System.err.println("API CHANGED: " + unapproved.size() + " difference(s) from the pre-migration API"
           + " (logback-android/api/pre-migration.api and pre-migration.signatures, which are never edited).");
       System.err.println("Either fix the conversion, or add each line below to"
-          + " logback-android/api/approved-changes.txt, followed by \" | <reason>\","
-          + " for the owner to accept in review:");
+          + " logback-android/api/approved-changes.txt"
+          + " with a reason, for the owner to accept in review:");
       for (String u : unapproved) {
         System.err.println("  " + u);
       }
