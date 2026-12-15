@@ -26,8 +26,9 @@ out, so both flavors produce the same files.
   `logback-android/build/api-snapshot/`. It exists so the reference can be reproduced and
   compared with `cmp`; it never writes into this directory.
 
-The frozen files are never edited. A change to either of them in a pull request is a change to
-the contract and needs the owner's explicit sign-off.
+The frozen files are never edited. CI fails a pull request that changes or deletes either
+(`scripts/check-frozen-api.sh`, against the base branch), so a difference from them can only be
+accepted where it shows: as a line in `approved-changes.txt`.
 
 ## What the frozen comparison checks
 

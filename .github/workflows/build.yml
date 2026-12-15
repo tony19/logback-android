@@ -83,6 +83,16 @@ jobs:
           check logback-android/build/outputs/aar/logback-android-jdk11-release.aar 55
           check logback-android/build/outputs/aar/logback-android-jdk8-release.aar 52
 
+      - name: Check the frozen API reference is untouched
+        # A pull request may add pre-migration.api and pre-migration.signatures
+        # (the one that takes the reference), never change or delete them
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          ./scripts/check-frozen-api.sh FETCH_HEAD
+
       - name: Check the public API
         # Compares both flavors' release classes with the API dump and the
         # frozen pre-migration API; see logback-android/api/README.md
