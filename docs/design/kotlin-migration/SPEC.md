@@ -6,6 +6,8 @@ Milestone: M2.1–M2.6
 
 Last checked against `main`: 2026-12-14 (after #518).
 
+How it is carried out, phase by phase and batch by batch: [`EXECUTION.md`](EXECUTION.md).
+
 ## 1. Problem
 
 The Android layer (`ch.qos.logback.{classic,core}.android`, 8 files) has been Kotlin since
