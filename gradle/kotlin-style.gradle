@@ -28,11 +28,14 @@ dependencies {
     }
 }
 
+// Every Kotlin file under the module's src. The Kotlin source sets also take
+// the java roots (src/main/java, per-flavor and test ones), and a Java file
+// converted in place stays there, so listing only the kotlin roots would let it
+// escape the gate. The tasks declare no inputs or outputs, so Gradle never
+// treats them as up to date and a newly added file is always read.
 def ktlintPatterns = [
-    'src/main/kotlin/**/*.kt',
-    'src/main/kotlin/**/*.kts',
-    'src/test/kotlin/**/*.kt',
-    'src/test/kotlin/**/*.kts',
+    'src/**/*.kt',
+    'src/**/*.kts',
 ]
 
 tasks.register('ktlintCheck', JavaExec) {
