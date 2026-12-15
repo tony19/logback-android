@@ -1,2 +1,57 @@
 // Kotlin style gate (M2.1; docs/design/kotlin-migration/SPEC.md §3.3).
 // Applied from logback-android/build.gradle.
+//
+// ktlint runs through its CLI jar and plain JavaExec tasks (ktlint's "custom
+// Gradle integration"), so no third-party Gradle plugin is involved. The tasks
+// are always registered; the `ktlint` configuration is resolved only when one
+// of them runs, so an ordinary build neither downloads nor executes anything.
+//
+//   ./gradlew ktlintCheck    fails on any violation (blocking in CI)
+//   ./gradlew ktlintFormat   rewrites violations in place
+//
+// Rules are configured in the root .editorconfig.
+
+import org.gradle.api.attributes.Bundling
+
+def ktlintVersion = '1.8.0'
+
+configurations {
+    ktlint
+}
+
+dependencies {
+    ktlint("com.pinterest.ktlint:ktlint-cli:${ktlintVersion}") {
+        // Select the self-contained fat jar rather than the thin one.
+        attributes {
+            attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling, Bundling.EXTERNAL))
+        }
+    }
+}
+
+def ktlintPatterns = [
+    'src/main/kotlin/**/*.kt',
+    'src/main/kotlin/**/*.kts',
+    'src/test/kotlin/**/*.kt',
+    'src/test/kotlin/**/*.kts',
+]
+
+tasks.register('ktlintCheck', JavaExec) {
+    group = 'verification'
+    description = 'Checks Kotlin sources against the ktlint rules in .editorconfig.'
+    classpath = configurations.ktlint
+    mainClass = 'com.pinterest.ktlint.Main'
+    args ktlintPatterns
+    args '--relative'
+}
+
+tasks.register('ktlintFormat', JavaExec) {
+    group = 'formatting'
+    description = 'Rewrites Kotlin sources to satisfy the ktlint rules in .editorconfig.'
+    classpath = configurations.ktlint
+    mainClass = 'com.pinterest.ktlint.Main'
+    // ktlint's formatter needs reflective access on JDK 17+.
+    jvmArgs '--add-opens=java.base/java.lang=ALL-UNNAMED'
+    args '-F'
+    args ktlintPatterns
+    args '--relative'
+}

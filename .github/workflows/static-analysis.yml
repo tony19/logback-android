@@ -57,6 +57,12 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6.4.1
 
+      # Blocking, unlike the advisory Checkstyle/PMD step below: Kotlin sources
+      # must satisfy the ktlint rules in .editorconfig. Fix locally with
+      # ./gradlew ktlintFormat.
+      - name: Check Kotlin style (ktlint)
+        run: ./gradlew ktlintCheck
+
       # Advisory: the tasks use ignoreFailures, so this step won't fail the
       # check on findings -- results are surfaced below instead. The Android
       # SDK is preinstalled on the runner (same as the build job).

@@ -1,0 +1,17 @@
+root = true
+
+# Only Kotlin is configured. There is deliberately no [*] section: the Java
+# sources mix 2- and 4-space indentation and must not be reformatted by an IDE.
+[*.{kt,kts}]
+# What kotlin.code.style=official means to ktlint (ktlint_official is a
+# different, stricter style).
+ktlint_code_style = intellij_idea
+
+# Every source file opens with its license as a /** ... */ block before the
+# package statement. The kdoc rule reads that as a dangling top-level KDoc and
+# would rewrite it; the headers must stay as they are.
+ktlint_standard_kdoc = disabled
+
+# Not on by default in the intellij_idea style; an unused import is a mistake
+# worth failing on.
+ktlint_standard_no-unused-imports = enabled
