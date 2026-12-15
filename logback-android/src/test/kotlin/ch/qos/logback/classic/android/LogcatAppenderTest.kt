@@ -467,7 +467,7 @@ class LogcatAppenderTest {
               </appender>
               <root level='DEBUG'><appender-ref ref='logcat'/></root>
             </configuration>
-            """
+            """,
         )
 
         val appender = ctx.logcatAppender()
@@ -493,7 +493,7 @@ class LogcatAppenderTest {
               </appender>
               <root level='DEBUG'><appender-ref ref='logcat'/></root>
             </configuration>
-            """
+            """,
         )
 
         val appender = ctx.logcatAppender()
@@ -516,7 +516,7 @@ class LogcatAppenderTest {
               </appender>
               <root level='DEBUG'><appender-ref ref='logcat'/></root>
             </configuration>
-            """
+            """,
         )
 
         assertTrue(ctx.logcatAppender().checkLoggable)
@@ -545,14 +545,13 @@ class LogcatAppenderTest {
         logcatAppender.start()
     }
 
-    private fun configureLogcatAppender(): TagExposingAppender =
-        TagExposingAppender().apply {
-            context = this@LogcatAppenderTest.context
-            name = LOGGER_NAME
-            tagEncoder = patternEncoder(TAG)
-            encoder = patternEncoder("%msg")
-            start()
-        }
+    private fun configureLogcatAppender(): TagExposingAppender = TagExposingAppender().apply {
+        context = this@LogcatAppenderTest.context
+        name = LOGGER_NAME
+        tagEncoder = patternEncoder(TAG)
+        encoder = patternEncoder("%msg")
+        start()
+    }
 
     private fun addLogcatAppenderToRoot() {
         val appender = startedAppender(encoder = patternEncoder("[%thread] %method\\(\\): %msg%n"))
@@ -584,26 +583,23 @@ class LogcatAppenderTest {
         checkLoggable: Boolean = false,
     ): LogcatAppender = startedAppender(LogcatAppender(), encoder, tagEncoder, checkLoggable)
 
-    private fun patternEncoder(pattern: String): PatternLayoutEncoder =
-        PatternLayoutEncoder().apply {
-            context = this@LogcatAppenderTest.context
-            this.pattern = pattern
-            start()
-        }
+    private fun patternEncoder(pattern: String): PatternLayoutEncoder = PatternLayoutEncoder().apply {
+        context = this@LogcatAppenderTest.context
+        this.pattern = pattern
+        start()
+    }
 
-    private fun patternLayout(pattern: String): PatternLayout =
-        PatternLayout().apply {
-            context = this@LogcatAppenderTest.context
-            this.pattern = pattern
-            start()
-        }
+    private fun patternLayout(pattern: String): PatternLayout = PatternLayout().apply {
+        context = this@LogcatAppenderTest.context
+        this.pattern = pattern
+        start()
+    }
 
-    private fun layoutEncoder(layout: LayoutBase<ILoggingEvent>): LayoutWrappingEncoder<ILoggingEvent> =
-        LayoutWrappingEncoder<ILoggingEvent>().apply {
-            context = this@LogcatAppenderTest.context
-            this.layout = layout
-            start()
-        }
+    private fun layoutEncoder(layout: LayoutBase<ILoggingEvent>): LayoutWrappingEncoder<ILoggingEvent> = LayoutWrappingEncoder<ILoggingEvent>().apply {
+        context = this@LogcatAppenderTest.context
+        this.layout = layout
+        start()
+    }
 
     private fun event(
         level: Level = Level.INFO,
@@ -618,17 +614,14 @@ class LogcatAppenderTest {
     }
 
     /** Appends one "message at <level>" event for each level in [PRIORITY_BY_LEVEL]. */
-    private fun LogcatAppender.appendAtEveryLevel() =
-        PRIORITY_BY_LEVEL.keys.forEach { doAppend(event(it, "message at $it")) }
+    private fun LogcatAppender.appendAtEveryLevel() = PRIORITY_BY_LEVEL.keys.forEach { doAppend(event(it, "message at $it")) }
 
     /** Everything written to logcat so far, as (priority, tag, message). */
-    private fun logcat(): List<Triple<Int, String?, String?>> =
-        ShadowLog.getLogs().map { Triple(it.type, it.tag, it.msg) }
+    private fun logcat(): List<Triple<Int, String?, String?>> = ShadowLog.getLogs().map { Triple(it.type, it.tag, it.msg) }
 
-    private fun errorMessages(lc: LoggerContext = context): List<String> =
-        lc.statusManager.copyOfStatusList
-            .filter { it.level == Status.ERROR }
-            .map { it.message }
+    private fun errorMessages(lc: LoggerContext = context): List<String> = lc.statusManager.copyOfStatusList
+        .filter { it.level == Status.ERROR }
+        .map { it.message }
 
     /** Configures a new context from [config], which must configure without errors. */
     private fun configureFromXml(config: String): LoggerContext {
@@ -641,8 +634,7 @@ class LogcatAppenderTest {
         return ctx
     }
 
-    private fun LoggerContext.logcatAppender(): LogcatAppender =
-        assertIs(getLogger(Logger.ROOT_LOGGER_NAME).getAppender("logcat"))
+    private fun LoggerContext.logcatAppender(): LogcatAppender = assertIs(getLogger(Logger.ROOT_LOGGER_NAME).getAppender("logcat"))
 
     private companion object {
         const val LOGGER_NAME = "LOGCAT"

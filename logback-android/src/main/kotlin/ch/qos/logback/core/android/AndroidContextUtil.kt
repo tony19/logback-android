@@ -20,12 +20,10 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
-
-import java.io.File
-import java.util.concurrent.atomic.AtomicReference
-
 import ch.qos.logback.core.Context
 import ch.qos.logback.core.CoreConstants
+import java.io.File
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * This class provides utility methods to get common directory paths and
@@ -35,7 +33,7 @@ import ch.qos.logback.core.CoreConstants
  * @since 1.0.8-1
  */
 public open class AndroidContextUtil @JvmOverloads constructor(
-    context: android.content.Context? = getContext()
+    context: android.content.Context? = getContext(),
 ) {
     private val context: android.content.Context? = context?.applicationContext
 
@@ -83,7 +81,9 @@ public open class AndroidContextUtil @JvmOverloads constructor(
             }
             return when (state) {
                 Environment.MEDIA_MOUNTED,
-                Environment.MEDIA_MOUNTED_READ_ONLY -> externalStorageDirectoryPath
+                Environment.MEDIA_MOUNTED_READ_ONLY,
+                -> externalStorageDirectoryPath
+
                 else -> null
             }
         }
@@ -198,8 +198,7 @@ public open class AndroidContextUtil @JvmOverloads constructor(
      * @param databaseName name of the target database
      * @return the absolute path to the database
      */
-    public open fun getDatabasePath(databaseName: String): String =
-        absPath(context?.getDatabasePath(databaseName))
+    public open fun getDatabasePath(databaseName: String): String = absPath(context?.getDatabasePath(databaseName))
 
     /**
      * The application's version code, as a string.
@@ -242,14 +241,13 @@ public open class AndroidContextUtil @JvmOverloads constructor(
         private val CONTEXT_HOLDER = AtomicReference<android.content.Context?>()
 
         @JvmStatic
-        public fun containsProperties(value: String): Boolean =
-            value.contains(CoreConstants.DATA_DIR_KEY) ||
-                value.contains(CoreConstants.EXT_DIR_KEY) ||
-                value.contains(CoreConstants.EXT_FILES_DIR_KEY) ||
-                value.contains(CoreConstants.EXT_CACHE_DIR_KEY) ||
-                value.contains(CoreConstants.PACKAGE_NAME_KEY) ||
-                value.contains(CoreConstants.VERSION_CODE_KEY) ||
-                value.contains(CoreConstants.VERSION_NAME_KEY)
+        public fun containsProperties(value: String): Boolean = value.contains(CoreConstants.DATA_DIR_KEY) ||
+            value.contains(CoreConstants.EXT_DIR_KEY) ||
+            value.contains(CoreConstants.EXT_FILES_DIR_KEY) ||
+            value.contains(CoreConstants.EXT_CACHE_DIR_KEY) ||
+            value.contains(CoreConstants.PACKAGE_NAME_KEY) ||
+            value.contains(CoreConstants.VERSION_CODE_KEY) ||
+            value.contains(CoreConstants.VERSION_NAME_KEY)
 
         /**
          * Provides an Android [android.content.Context] for the framework to use

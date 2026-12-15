@@ -15,8 +15,6 @@
  */
 package ch.qos.logback.classic.android
 
-import java.io.File
-
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteStatement
@@ -30,6 +28,7 @@ import ch.qos.logback.core.CoreConstants
 import ch.qos.logback.core.UnsynchronizedAppenderBase
 import ch.qos.logback.core.android.AndroidContextUtil
 import ch.qos.logback.core.util.Duration
+import java.io.File
 
 /**
  * SQLiteAppender is a logback appender optimized for Android SQLite. It requires no JDBC

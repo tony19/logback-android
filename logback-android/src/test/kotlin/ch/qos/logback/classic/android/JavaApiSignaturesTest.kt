@@ -236,11 +236,16 @@ class JavaApiSignaturesTest {
 
         private fun render(member: Member): String {
             val declaration = when (member) {
-                is Constructor<*> -> member.declaringClass.simpleName +
-                    "(${member.genericParameterTypes.render()})${member.genericExceptionTypes.throwsClause()}"
-                is Method -> "${member.genericReturnType.typeName} ${member.name}" +
-                    "(${member.genericParameterTypes.render()})${member.genericExceptionTypes.throwsClause()}"
+                is Constructor<*> ->
+                    member.declaringClass.simpleName +
+                        "(${member.genericParameterTypes.render()})${member.genericExceptionTypes.throwsClause()}"
+
+                is Method ->
+                    "${member.genericReturnType.typeName} ${member.name}" +
+                        "(${member.genericParameterTypes.render()})${member.genericExceptionTypes.throwsClause()}"
+
                 is Field -> "${member.genericType.typeName} ${member.name}"
+
                 else -> error("unexpected member: $member")
             }
             return listOf(modifiers(member), declaration).filter { it.isNotEmpty() }.joinToString(" ")
