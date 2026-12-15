@@ -1,0 +1,16 @@
+# Accepted differences from the frozen pre-migration API (pre-migration.api and
+# pre-migration.signatures). Empty means the API is unchanged.
+#
+# Each line approves exactly one fact about one class or member, in the form
+#
+#   <internal class name> | <name><descriptor> or header | <fact>: <old> -> <new> | <reason>
+#
+# for example
+#
+#   ch/qos/logback/core/util/COWArrayList | size()I | access: public -> public final | Kotlin collection bridge
+#
+# Do not write these lines by hand: `./gradlew apiCheck` prints the exact line
+# for every difference, ready to paste after adding a reason. A line that no
+# longer matches a difference that actually occurs makes the check fail, so
+# delete lines when the change they approved is reverted. Lines starting with #
+# and blank lines are ignored.

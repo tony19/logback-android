@@ -1,2 +1,90 @@
 // Public API dump and check (M2.1; docs/design/kotlin-migration/SPEC.md §3.3).
-// Applied from logback-android/build.gradle.
+// Applied from logback-android/build.gradle. See logback-android/api/README.md.
+//
+// The Kotlin Gradle plugin's ABI validation and the binary-compatibility-
+// validator plugin both wire a single compilation named `release`, and this
+// project's variants are jdk11Release and jdk8Release, so neither can dump
+// them. These tasks run gradle/api-check/ApiTool.java instead, on a class
+// path of its own (the Kotlin Build Tools ABI validator, which is what those
+// plugins use underneath, plus ASM), against the classes.jar inside each
+// flavor's release AAR: exactly what is published, Java and Kotlin alike.
+//
+//   apiDump      rewrites api/logback-android.api (the current API) and nothing else
+//   apiCheck     fails if the current API differs from that file, or no longer
+//                matches the frozen pre-migration files except as approved-changes.txt says
+//   apiSnapshot  writes candidate pre-migration.* files into build/api-snapshot;
+//                for taking the reference once, by hand. It never touches api/.
+
+configurations {
+    // Not on any runtime or compile classpath of the library or its POM.
+    apiTool {
+        canBeConsumed = false
+        canBeResolved = true
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+        }
+    }
+}
+
+dependencies {
+    // Pinned on purpose rather than to the Kotlin Gradle plugin's version: a
+    // new dumper can print the same API differently, which must show up as a
+    // reviewed change to the dump, not as a surprise during a plugin bump.
+    apiTool 'org.jetbrains.kotlin:kotlin-build-tools-impl:2.4.21'
+    apiTool 'org.ow2.asm:asm:9.9'
+}
+
+def apiToolClasses = tasks.register('apiToolClasses', JavaCompile) {
+    description = 'Compiles the API dump and check tool.'
+    source = fileTree(rootProject.file('gradle/api-check')) { include '**/*.java' }
+    classpath = configurations.apiTool
+    destinationDirectory = layout.buildDirectory.dir('api-check/classes')
+    options.release = 11
+}
+
+def apiDir = layout.projectDirectory.dir('api').asFile
+// The AARs are what is published; their classes.jar holds every public class.
+def aarArgs = []
+def aarFiles = []
+[jdk11Release: 'logback-android-jdk11-release.aar', jdk8Release: 'logback-android-jdk8-release.aar'].each { flavor, file ->
+    def aar = layout.buildDirectory.file("outputs/aar/${file}").get().asFile
+    aarArgs += ['--aar', "${flavor}=${aar}".toString()]
+    aarFiles << aar
+}
+def aarTasks = ['bundleJdk11ReleaseAar', 'bundleJdk8ReleaseAar']
+
+def apiToolTask = { String name, String desc, List<String> toolArgs, Closure extra = {} ->
+    tasks.register(name, JavaExec) {
+        group = 'verification'
+        description = desc
+        dependsOn aarTasks
+        classpath = files(apiToolClasses) + configurations.apiTool
+        mainClass = 'ApiTool'
+        args(toolArgs)
+        inputs.files(aarFiles)
+        extra.delegate = delegate
+        extra()
+    }
+}
+
+apiToolTask('apiDump',
+    'Rewrites api/logback-android.api from the release classes of both flavors.',
+    ['refresh'] + aarArgs + ['--api', "${apiDir}/logback-android.api".toString()]) {
+    outputs.upToDateWhen { false }
+}
+
+apiToolTask('apiCheck',
+    'Fails if the public API drifted from api/logback-android.api or broke the pre-migration API.',
+    ['check'] + aarArgs + [
+        '--api', "${apiDir}/logback-android.api".toString(),
+        '--frozen-api', "${apiDir}/pre-migration.api".toString(),
+        '--frozen-signatures', "${apiDir}/pre-migration.signatures".toString(),
+        '--approved', "${apiDir}/approved-changes.txt".toString()]) {
+    outputs.upToDateWhen { false }
+}
+
+apiToolTask('apiSnapshot',
+    'Writes candidate pre-migration.api and pre-migration.signatures to build/api-snapshot.',
+    ['snapshot'] + aarArgs + ['--out-dir', layout.buildDirectory.dir('api-snapshot').get().asFile.toString()]) {
+    outputs.upToDateWhen { false }
+}
