@@ -1,0 +1,133 @@
+name: Release
+
+# Publishes logback-android and logback-android-jdk8 to Maven Central with
+# JReleaser when a release tag (v_<version>) is pushed, then drafts the GitHub
+# release. gradle/jreleaser.gradle holds the JReleaser configuration.
+#
+# scripts/release.sh opens the release PR and, once it is merged, pushes the
+# tag. The job runs in the `release` environment, so it waits for a required
+# reviewer to approve it, and only it can read the secrets stored there:
+#   JRELEASER_MAVENCENTRAL_USERNAME, JRELEASER_MAVENCENTRAL_PASSWORD
+#       a Central Portal user token
+#   JRELEASER_GPG_PUBLIC_KEY, JRELEASER_GPG_SECRET_KEY (both ASCII-armored),
+#   JRELEASER_GPG_PASSPHRASE (may be empty)
+
+on:
+  push:
+    tags:
+      - 'v_*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish to Maven Central
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: write # draft the GitHub release
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # JReleaser reads the history since the previous tag for the changelog.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tag
+        id: version
+        run: |
+          set -eu
+          version=$(sed -n 's/^VERSION_NAME=//p' gradle.properties)
+          if [ "$GITHUB_REF_NAME" != "v_$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match VERSION_NAME=$version in gradle.properties"
+            exit 1
+          fi
+          case "$version" in
+            *-SNAPSHOT) echo "::error::$version is a snapshot version"; exit 1 ;;
+          esac
+          # Only release commits that are on main, where CI has run on them.
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME points at $GITHUB_SHA, which is not on main"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check the secrets
+        env:
+          JRELEASER_MAVENCENTRAL_USERNAME: ${{ secrets.JRELEASER_MAVENCENTRAL_USERNAME }}
+          JRELEASER_MAVENCENTRAL_PASSWORD: ${{ secrets.JRELEASER_MAVENCENTRAL_PASSWORD }}
+          JRELEASER_GPG_PUBLIC_KEY: ${{ secrets.JRELEASER_GPG_PUBLIC_KEY }}
+          JRELEASER_GPG_SECRET_KEY: ${{ secrets.JRELEASER_GPG_SECRET_KEY }}
+        run: |
+          # Fail before the build rather than after it.
+          missing=
+          for name in JRELEASER_MAVENCENTRAL_USERNAME JRELEASER_MAVENCENTRAL_PASSWORD \
+                      JRELEASER_GPG_PUBLIC_KEY JRELEASER_GPG_SECRET_KEY; do
+            [ -n "$(printenv "$name")" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing secrets in the release environment:$missing"
+            exit 1
+          fi
+
+      # The build's default Android Gradle Plugin (gradle.properties) needs JDK 17.
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # No Gradle cache: the release is built from a clean state, and nothing
+      # another workflow wrote to the cache can reach the signed artifacts.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6.4.1
+        with:
+          cache-disabled: true
+
+      # Stages both publications, with their sources and javadoc jars, in
+      # build/staging-deploy. Nothing leaves the runner yet.
+      - name: Build and stage
+        run: ./gradlew --no-configuration-cache publish
+
+      # Signs the staged files, deploys them to Maven Central through the
+      # Central Portal and waits until they are published, then drafts the
+      # GitHub release for the tag with a changelog and both AARs.
+      - name: Release with JReleaser
+        env:
+          JRELEASER_MAVENCENTRAL_USERNAME: ${{ secrets.JRELEASER_MAVENCENTRAL_USERNAME }}
+          JRELEASER_MAVENCENTRAL_PASSWORD: ${{ secrets.JRELEASER_MAVENCENTRAL_PASSWORD }}
+          JRELEASER_GPG_PUBLIC_KEY: ${{ secrets.JRELEASER_GPG_PUBLIC_KEY }}
+          JRELEASER_GPG_SECRET_KEY: ${{ secrets.JRELEASER_GPG_SECRET_KEY }}
+          JRELEASER_GPG_PASSPHRASE: ${{ secrets.JRELEASER_GPG_PASSPHRASE }}
+          JRELEASER_GITHUB_TOKEN: ${{ github.token }}
+        run: ./gradlew --no-configuration-cache jreleaserFullRelease
+
+      # JReleaser masks secrets in its trace log.
+      - name: Upload the JReleaser log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: jreleaser-log
+          path: |
+            build/jreleaser/trace.log
+            build/jreleaser/output.properties
+          if-no-files-found: ignore
+
+      - name: Summarize
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          {
+            echo "Published $GITHUB_REF_NAME to Maven Central. It can take up to an hour to appear at"
+            echo "https://repo1.maven.org/maven2/com/github/tony19/logback-android/$VERSION/"
+            echo
+            echo "Add the release notes to the draft release and publish it:"
+            echo "https://github.com/$GITHUB_REPOSITORY/releases"
+          } >> "$GITHUB_STEP_SUMMARY"

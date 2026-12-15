@@ -1,0 +1,106 @@
+// Releases logback-android and logback-android-jdk8 with JReleaser
+// (https://jreleaser.org). .github/workflows/release.yml runs, on a v_* tag:
+//
+//   ./gradlew publish          stage both publications in build/staging-deploy
+//   ./gradlew jreleaserFullRelease
+//                               sign the staged files, deploy them to Maven
+//                               Central (Central Portal Publisher API), and
+//                               draft the GitHub release with a changelog
+//
+// Credentials come from environment variables, never from this file:
+//   JRELEASER_MAVENCENTRAL_USERNAME, JRELEASER_MAVENCENTRAL_PASSWORD
+//       a Central Portal user token
+//   JRELEASER_GPG_PUBLIC_KEY, JRELEASER_GPG_SECRET_KEY, JRELEASER_GPG_PASSPHRASE
+//       the signing key, ASCII-armored (gpg --armor --export / --export-secret-keys)
+//   JRELEASER_GITHUB_TOKEN
+//       creates the draft GitHub release
+//
+// `./gradlew jreleaserFullRelease --dryrun` signs the staged files and builds
+// the bundle and changelog in build/jreleaser without uploading or releasing
+// anything; it still needs every variable above set, to any value but a
+// usable signing key. (The jreleaser.dry.run Gradle property has no effect.)
+
+// Same as GROUP in logback-android/gradle.properties
+def releaseGroupId = 'com.github.tony19'
+
+jreleaser {
+    project {
+        name = 'logback-android'
+        description = 'Logging library for Android apps'
+        authors = ['Tony Trinh']
+        license = 'Apache-2.0'
+        links {
+            homepage = 'https://github.com/tony19/logback-android'
+        }
+        inceptionYear = '2013'
+        languages {
+            java {
+                groupId = releaseGroupId
+                version = '8'
+            }
+        }
+    }
+
+    signing {
+        active = 'ALWAYS'
+        armored = true
+    }
+
+    deploy {
+        maven {
+            mavenCentral {
+                sonatype {
+                    // Snapshots are not deployed: only versions without -SNAPSHOT.
+                    active = 'RELEASE'
+                    url = 'https://central.sonatype.com/api/v1/publisher'
+                    stagingRepository('build/staging-deploy')
+                    // JReleaser's POM checker rejects <packaging>aar</packaging>.
+                    // The Central Portal still validates the POMs on upload.
+                    verifyPom = false
+                }
+            }
+        }
+    }
+
+    release {
+        github {
+            repoOwner = 'tony19'
+            name = 'logback-android'
+            // scripts/release.sh pushes the tag; the release is a draft until
+            // the notes are added and it is published by hand.
+            tagName = 'v_{{projectVersion}}'
+            releaseName = 'v_{{projectVersion}}'
+            skipTag = true
+            draft = true
+            overwrite = false
+            changelog {
+                formatted = 'ALWAYS'
+                preset = 'conventional-commits'
+                skipMergeCommits = true
+                // The preset's format lists "closes #N" for every (#N) in a
+                // subject, which here are PR numbers; the subject keeps them.
+                format = '- {{commitShortHash}} ' +
+                    '{{#conventionalCommitIsBreakingChange}}🚨 {{/conventionalCommitIsBreakingChange}}' +
+                    '{{#conventionalCommitScope}}**{{conventionalCommitScope}}**: {{/conventionalCommitScope}}' +
+                    '{{conventionalCommitDescription}}' +
+                    '{{^conventionalCommitDescription}}{{commitTitle}}{{/conventionalCommitDescription}}'
+                hide {
+                    contributor('[bot]')
+                    contributor('GitHub')
+                }
+            }
+        }
+    }
+
+    // Attached to the GitHub release.
+    files {
+        artifact {
+            path = 'logback-android/build/outputs/aar/logback-android-jdk11-release.aar'
+            transform = 'logback-android-{{projectVersion}}.aar'
+        }
+        artifact {
+            path = 'logback-android/build/outputs/aar/logback-android-jdk8-release.aar'
+            transform = 'logback-android-jdk8-{{projectVersion}}.aar'
+        }
+    }
+}
