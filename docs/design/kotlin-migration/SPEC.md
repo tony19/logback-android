@@ -131,7 +131,8 @@ still to come.
   The tool (decision 11): neither candidate works here as a plugin.
   binary-compatibility-validator 0.18.1 applies but registers no dump task for this project,
   whose variants are `jdk11Release` and `jdk8Release`; the Kotlin Gradle plugin's ABI
-  validation (2.4.21) wires only a compilation named `release` and takes no Java class files.
+  validation (2.4.21), going by its code rather than a run, wires only a compilation named
+  `release` and takes no Java class files.
   `gradle/api-check/ApiTool.java` calls the dumper both are built on (the Kotlin Build Tools
   ABI validator, pinned separately from the plugin) and does the comparison itself.
 
