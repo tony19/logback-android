@@ -42,6 +42,15 @@ def dex_entries(apk):
         return [(i.filename, z.read(i)) for i in z.infolist() if re.fullmatch(r"classes\d*\.dex", i.filename)]
 
 
+def pct(growth, limit):
+    """The growth with two decimals, or more if two would round it to the limit."""
+    for places in (2, 4, 6):
+        text = f"{growth:.{places}f}"
+        if float(text) > limit:
+            break
+    return text + "%"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--reference-sha", default="unknown")
@@ -77,7 +86,6 @@ def main():
                     "from the app (dropped from the build, or R8 removed it)")
 
     rows = []
-    worst = 0.0
     for jdk in JDKS:
         base = sizes[(jdk, "without")]
         added_current = sizes[(jdk, "current")] - base
@@ -89,7 +97,6 @@ def main():
             growth = None
         else:
             growth = (added_current / added_reference - 1) * 100
-            worst = max(worst, growth)
         rows.append((jdk, base, added_current, added_reference, growth))
 
     print("## Size of a minified app")
@@ -106,7 +113,7 @@ def main():
 
     for jdk, _, _, _, growth in rows:
         if growth is not None and growth > args.approved:
-            errors.append(f"{jdk}: the library grew by {growth:.1f}%, more than the approved {args.approved:g}%. "
+            errors.append(f"{jdk}: the library grew by {pct(growth, args.approved)}, more than the approved {args.approved:g}%. "
                           "If that is intended, the owner raises approvedGrowthPct in size-check/reference.properties.")
     if errors:
         print()

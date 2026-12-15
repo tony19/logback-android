@@ -199,7 +199,9 @@ jobs:
 
   # What the library adds to an R8-minified app, against the library at the
   # revision pinned in size-check/reference.properties; both are minified here
-  # by the same R8, so a toolchain upgrade cannot move the result. See
+  # by the same R8, with the same JDK and kotlin-stdlib. The reference AAR is
+  # compiled by the reference revision's own build though (its Kotlin plugin and
+  # AGP), so a bump of either in a PR can move the result; see
   # size-check/README.md. Deliberately has no agpVersion override: the
   # reference build would inherit it.
   size_check:

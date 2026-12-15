@@ -45,8 +45,19 @@ aars=$PWD/size-check/build/aars
 rm -rf "$aars"
 mkdir -p "$aars/reference" "$aars/current"
 
+# The trap comes first, so that nothing created below can be left behind: the
+# directory goes whether or not it was registered as a worktree, and prune
+# drops the registration of one that a failed add left half made.
+worktree=
+cleanup() {
+  if [ -n "$worktree" ]; then
+    git worktree remove --force "$worktree" >/dev/null 2>&1 || true
+    rm -rf "$worktree"
+  fi
+  git worktree prune >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
 worktree=$(mktemp -d)
-trap 'git worktree remove --force "$worktree" >/dev/null 2>&1 || true' EXIT
 git worktree add --detach "$worktree" "$ref_sha" >/dev/null
 
 tasks=(:logback-android:assembleJdk11Release :logback-android:assembleJdk8Release)

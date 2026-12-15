@@ -33,8 +33,16 @@ Only DEX is measured. The APKs with the library also carry non-DEX files that
 about 54 kB uncompressed (55,669 bytes of non-DEX entries against 1,982 without the library), so DEX is not everything the library costs an app that
 has no Kotlin of its own.
 
-Because the reference is built and minified in the same run, a toolchain
-upgrade moves both sides alike; no stored number needs rescaling.
+Both sides are built and minified in the same run, so the JDK, R8, the app's
+Android Gradle plugin and `kotlin-stdlib` are shared, and no stored number
+needs rescaling. What is not shared is how each AAR was compiled: the
+reference AAR is built in a temporary worktree by the reference revision's own
+build (its Kotlin Gradle plugin, its AGP, its compiler flags), the current AAR
+by this checkout's. A change that only bumps the Kotlin plugin or AGP therefore
+changes the current side's bytecode and not the reference's, and can move the
+gate. When that happens the pull request that bumps it shows the growth; if the
+toolchain is the cause, the owner re-pins `reference.properties` or accepts the
+growth by raising `approvedGrowthPct`.
 
 ## Running it
 
