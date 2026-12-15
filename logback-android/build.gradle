@@ -238,6 +238,14 @@ dependencies {
 // a test that fails every attempt still fails the build, and maxFailures caps
 // retries so a broadly-broken suite isn't retried endlessly.
 tasks.withType(Test).configureEach {
+    // The tests read fixtures from these directories by path, not from the
+    // class path, so Gradle does not know about them. Without this a change
+    // to a fixture alone leaves the test task up to date (or restored from
+    // the build cache) and reported as passing. The frozen serialization
+    // streams in src/test/input/serialization are checked only by their test.
+    inputs.dir('src/test/input').withPropertyName('testInput').withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir('src/test/witness').withPropertyName('testWitness').withPathSensitivity(PathSensitivity.RELATIVE)
+
     retry {
         maxRetries = 2
         maxFailures = 20
