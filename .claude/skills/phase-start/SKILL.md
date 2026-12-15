@@ -87,8 +87,19 @@ Write the failing test first where the phase fixes a bug. Before pushing, run wh
 
 ```
 ./gradlew lint testJdk11DebugUnitTest testJdk8DebugUnitTest verifyCoverage
+./gradlew apiCheck ktlintCheck
 ./scripts/check-architecture-docs.sh
 ```
+
+`apiCheck` fails when the public API of either artifact changed. For an addition, run
+`./gradlew apiDump` and commit the refreshed `logback-android/api/logback-android.api`. A change
+to an existing signature is a break: the check prints the exact line that would approve it in
+`logback-android/api/approved-changes.txt`. Add it with its reason only if the break is
+intended, and name it in the PR description: the owner accepts it in review
+([`logback-android/api/README.md`](../../../logback-android/api/README.md)).
+`ktlintCheck` covers Kotlin sources; `./gradlew ktlintFormat` fixes most of what it reports.
+A change that could move the size of a minified app (a new dependency, a keep rule, a converted
+package) also runs `./scripts/size-check.sh`, which CI runs on every PR.
 
 `verifyCoverage` fails unless the unit tests cover every line and branch of every class, so new
 or changed code comes with the tests that cover it. When it fails, `./gradlew

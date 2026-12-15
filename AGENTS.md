@@ -17,6 +17,12 @@ Project facts and review focus areas are in
   `./scripts/benchmark-ab.sh` locally, or the `run-benchmarks` label for the Benchmarks
   workflow (about 15 minutes). It fails if allocations per call grew; see
   [`benchmarks/README.md`](benchmarks/README.md).
+- `./gradlew apiCheck` holds the public API of both artifacts to
+  [`logback-android/api/`](logback-android/api/README.md). Run `./gradlew apiDump` after adding
+  public API. Never edit `pre-migration.api` or `pre-migration.signatures`; a line added to
+  `approved-changes.txt` is named in the PR description, for the owner to accept in review.
+- Kotlin sources pass `./gradlew ktlintCheck` (`ktlintFormat` fixes most findings). The test
+  fixtures in `logback-android/src/test/input/serialization/` are never regenerated.
 - PR titles must follow [Conventional Commits](https://www.conventionalcommits.org/)
   (e.g. `fix: ...`, `ci: ...`, `docs: ...`); this is enforced by the Semantic
   Pull Request check.

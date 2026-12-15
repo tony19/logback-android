@@ -89,7 +89,8 @@ of a converted class can still be followed back to the port.
 
 ### 3.3 Guardrails
 
-What is in place on `main`, and what M2.1 still has to add.
+What is in place. M2.1 added the rows marked with it; only the on-device benchmarks are
+still to come.
 
 | Guardrail | State | Where |
 |---|---|---|
@@ -100,28 +101,71 @@ What is in place on `main`, and what M2.1 still has to add.
 | Architecture map and dependency rules | ✅ | `scripts/check-architecture-docs.sh` |
 | Performance baseline and allocation gate | ✅ | `benchmarks/`, `scripts/benchmark-ab.sh`, CI "Benchmarks" (M0.9, #518) |
 | Java API of the Kotlin Android layer | ✅ | `JavaApiSignaturesTest` (8 classes, by reflection) |
-| **Public API dump of the whole library** | ⬜ M2.1 | see below |
-| **Kotlin style gate** | ⬜ M2.1 | see below |
-| **Size of a minified app** | ⬜ M2.1 | see below |
+| Public API of the whole library | ✅ M2.1 | `./gradlew apiCheck`, CI "Build"; `logback-android/api/` |
+| Kotlin style | ✅ M2.1 | `./gradlew ktlintCheck`, CI "Static Analysis" |
+| Size of a minified app | ✅ M2.1 | `./scripts/size-check.sh`, CI "Size of a minified app" |
+| Serialized form of every `Serializable` class | ✅ M2.1 | `SerializationPinsTest` |
 | **On-device benchmarks** | ⬜ M2.5 | see below |
 
 - **API dump (M2.1).** `JavaApiSignaturesTest` lists signatures by hand, which does not scale to
-  422 classes. Before any core file is converted, dump the public and protected API of the
-  compiled classes of both flavors to a committed file and fail CI when the dump changes, so
-  that every difference is a reviewed decision. JetBrains'
-  [binary-compatibility-validator](https://github.com/Kotlin/binary-compatibility-validator)
-  works from class files, so it covers Java and Kotlin alike. M2.1 tries it first, and falls back
-  to the Kotlin Gradle plugin's built-in ABI validation if it cannot dump both flavors of an
-  Android library (decision 11); the M2.1 PR records which and why. The dump taken from the
-  unconverted library is the reference for the whole migration.
-- **Kotlin style gate (M2.1).** Checkstyle and PMD run on Java sources only, so Kotlin has no
-  formatter or linter in CI today. Add ktlint or detekt to the Static Analysis workflow, so
-  that idiom debates in commit 2 are settled by a tool.
-- **Size of a minified app (M2.1).** A minimal app that depends on the library, built with R8
-  in CI for each artifact, reporting the DEX size it adds over the same app without the library.
-  Its first figure, from the unconverted library, is the size baseline; each batch PR reports
-  the difference, and growth over 2% in total needs sign-off. It is also the first automated
-  minified build, which R7 lacks.
+  422 classes. `./gradlew apiCheck`, a blocking step of CI "Build", dumps the public and
+  protected API of the release classes of both flavors (the `classes.jar` of each AAR, Java and
+  Kotlin alike) and compares it with the files in `logback-android/api/`:
+  - `logback-android.api` is the current API, rewritten by `./gradlew apiDump`. A difference
+    from it is *drift*; refreshing it is how an addition gets reviewed.
+  - `pre-migration.api` and `pre-migration.signatures` were taken from the unconverted library
+    and are never edited: they are the reference for the whole migration, and `apiDump` cannot
+    clear a difference from them. The second file holds what the dump's text format cannot
+    say: generic signatures, `throws` clauses, constant values, varargs, and which parameters
+    are not-null.
+  - `approved-changes.txt` holds each accepted difference from the frozen files as one exact
+    fact per line. A line that no longer matches a difference fails the check, so approvals
+    do not pile up.
+
+  One difference is built in: a `static` method that becomes `static final`, which is what
+  `@JvmStatic` in a companion produces. No parameter may *become* not-null (the Android layer,
+  already Kotlin, has eleven that are); the array of a varargs parameter is exempt, since
+  Kotlin cannot make it nullable. `logback-android/api/README.md` has the full rules and the
+  list of edits that re-verify the check.
+
+  The tool (decision 11): neither candidate works here as a plugin.
+  binary-compatibility-validator 0.18.1 applies but registers no dump task for this project,
+  whose variants are `jdk11Release` and `jdk8Release`; the Kotlin Gradle plugin's ABI
+  validation (2.4.21) wires only a compilation named `release` and takes no Java class files.
+  `gradle/api-check/ApiTool.java` calls the dumper both are built on (the Kotlin Build Tools
+  ABI validator, pinned separately from the plugin) and does the comparison itself.
+
+  A trial conversion of `COWArrayList` and `StringCollectionUtil`, thrown away, showed what a
+  batch should expect: 17 differences, all of them Kotlin's doing rather than the author's.
+  A Kotlin `MutableList` gains the supertype `kotlin.jvm.internal.markers.KMutableList` and
+  final `size()` and `remove(int)` bridges; parameters that Java left unannotated become
+  not-null, including those of overridden collection methods, where Kotlin gives no choice.
+  With the 17 lines pasted into `approved-changes.txt` the check, ktlint and the unit tests
+  passed.
+- **Kotlin style gate (M2.1).** Checkstyle and PMD run on Java sources only. ktlint 1.8.0 with
+  the `intellij_idea` code style (the same as `kotlin.code.style=official`) is a blocking step
+  of CI "Static Analysis": `./gradlew ktlintCheck`, and `./gradlew ktlintFormat` to fix what
+  it can. ktlint formats as well as checks, and runs from a plain `JavaExec` task with no
+  third-party Gradle plugin. The existing Kotlin sources were formatted once, with no change
+  to their bytecode. The KDoc rule is off, because the license headers are `/** */` comments.
+- **Size of a minified app (M2.1).** `size-check/` is a minimal app, part of the build only
+  with `-PsizeCheck`, built with R8 three ways for each artifact: without the library, with
+  the library from this tree, and with the library built from a pinned reference revision
+  (`size-check/reference.properties`: the last commit of `main` before the migration).
+  `./scripts/size-check.sh` reports the DEX bytes each adds over the app without the library
+  and fails when this tree adds over 2% more than the reference; the CI job posts the table
+  to its summary. The reference is rebuilt in the same run rather than read from a stored
+  number, so a toolchain change moves both sides. `size-check/baseline.md` has the first
+  figures (452,532 bytes for jdk11, 454,004 for jdk8). It is also the first automated
+  minified build, which R7 lacked; nothing runs the minified app yet.
+- **Serialized form (M2.1).** `SerializationPinsTest` pins, for each of the 35 `Serializable`
+  classes, its `serialVersionUID`, its serializable fields in stream order, and the presence
+  and visibility of `writeObject`, `readObject`, `readResolve` and `writeReplace`; and it reads
+  three streams written by the unconverted classes through `HardenedLoggingEventInputStream`,
+  field for field. An earlier draft left this to batch 7; it is here because Tiers A and B
+  already convert `Serializable` classes (`core/util`, `core/spi`, `core/rolling`), and the
+  streams have to be written before any class converts. The fixtures in
+  `src/test/input/serialization/` are never regenerated.
 - **On-device benchmarks (M2.5).** The JMH numbers are HotSpot's. Once before Tier D and once
   after it, run the log-call, `getLogger` and configuration benchmarks under Jetpack
   Microbenchmark on one reference device, and record both in the Tier D PRs. Manual: it needs a
@@ -218,13 +262,16 @@ Each batch PR confirms these for every converted file.
 - [ ] `open` wherever the Java class or member could be overridden. Appender, layout, encoder,
       filter and converter bases are extended by users.
 - [ ] `explicitApi()` is satisfied without widening visibility.
-- [ ] The API dump is unchanged, or each difference is explained in the PR.
+- [ ] `apiCheck` passes. Each line added to `approved-changes.txt` is explained in the PR, and
+      a refreshed `logback-android.api` shows additions only.
 
 **Serialization** (`classic/spi`, `core/net`, and the few `Serializable` classes elsewhere):
 
 - [ ] `serialVersionUID` has the same value.
-- [ ] `readObject`, `writeObject` and `readResolve` keep their exact private signatures.
+- [ ] `readObject`, `writeObject` and `readResolve` keep their signature and visibility
+      (`Logger.readResolve` is `protected`).
 - [ ] Field names, order and types are unchanged.
+- [ ] `SerializationPinsTest` passes with its fixtures untouched.
 
 **Concurrency:**
 
@@ -243,6 +290,7 @@ Each batch PR confirms these for every converted file.
 
 - [ ] The license header is carried over, and Javadoc becomes KDoc.
 - [ ] `verifyCoverage` passes for both flavors with no new exclusion.
+- [ ] `ktlintCheck` passes, and the size check stays within the approved growth.
 - [ ] The commit message records the Java blob SHA of each replaced file.
 
 ## 4. Compatibility
@@ -301,7 +349,8 @@ Each batch PR confirms these for every converted file.
     runs manually, once before and once after Tier D, the tier that converts the hot path.
 11. **The API-dump tool is chosen in M2.1 by what works**: binary-compatibility-validator first,
     the Kotlin Gradle plugin's ABI validation if the first cannot dump both flavors. Either
-    records the same thing; the M2.1 PR says which was used.
+    records the same thing; the M2.1 PR says which was used. Neither worked as a plugin, so
+    M2.1 calls the dumper they share directly (§3.3).
 12. **The Java tests stay Java**, after the migration as well, at least until a later major
     version (§3.4).
 
@@ -315,13 +364,13 @@ Each batch PR confirms these for every converted file.
 
 - Behavior: the existing unit tests on both flavors (`testJdk11DebugUnitTest`,
   `testJdk8DebugUnitTest`), unchanged, with `verifyCoverage` at 100%.
-- Public API (R10): the committed API dump and its CI check, added in M2.1;
-  `JavaApiSignaturesTest` for the Android layer.
+- Public API (R10): `./gradlew apiCheck` against the frozen pre-migration API in
+  `logback-android/api/` (M2.1); `JavaApiSignaturesTest` for the Android layer.
 - Configuration by reflection: `ContextInitializerTest`, the Joran tests, `LogbackSchemaTest`.
 - SLF4J binding (R1): `InitializationOutputTest`, `RecursiveInitializationTest`.
 - Serialization: `HardenedObjectInputStreamTest`, `SocketAppenderMessageLossTest`,
-  `ServerSocketReceiverTest`; batch 7 adds a test that deserializes bytes written by the
-  unconverted classes.
+  `ServerSocketReceiverTest`; `SerializationPinsTest` reads bytes written by the unconverted
+  classes (M2.1).
 - Performance (R9): the `:benchmarks` JMH suite, `benchmarks/baseline/`, CI "Benchmarks".
 - Consumers (R8): CI "Test App", and "Verify bytecode targets".
 
@@ -334,7 +383,7 @@ Each batch PR confirms these for every converted file.
 | Public API drifts and breaks Java consumers | Medium | High | API dump gate (M2.1) |
 | A hot path gets slower or allocates more | Medium | Medium | Benchmarks on every batch, allocation gate, comparison with the baseline per tier; hot path converted last |
 | Coverage gate fails on Kotlin-generated branches | High | Low | Budgeted per batch (§3.3); tests or simpler code, no exclusions |
-| Serialized streams stop being readable between versions | Low | Medium | §3.7 serialization items; golden-bytes test in batch 7 |
+| Serialized streams stop being readable between versions | Low | Medium | §3.7 serialization items; `SerializationPinsTest` (M2.1) |
 | A minified app breaks or grows | Low | Medium | M1.3; the size check from M2.1 on every batch |
 | Timing-sensitive tests erode trust in green CI | Medium | Medium | The test-retry plugin already retries failed tests only; de-flaking stays its own commit |
 | Toolchain churn mid-migration (Kotlin plugin, AGP) | Medium | Low | Dependabot PRs merge between batches, not during one; the published Kotlin level is pinned separately from the plugin |

@@ -48,6 +48,11 @@ sockets, syslog, email).
   level is disabled.
 - **Backward compatibility:** this is a published library. Flag breaking changes
   to public APIs, and note when a change needs a `@Deprecated` transition instead.
+  The API check (`./gradlew apiCheck`, `logback-android/api/`) holds every
+  change to the API of the unconverted library. Flag any edit to
+  `pre-migration.api` or `pre-migration.signatures`, any new line in
+  `approved-changes.txt` the PR description does not explain, and any change
+  to the fixtures under `logback-android/src/test/input/serialization/`.
 
 ## Style
 
