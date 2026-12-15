@@ -1,0 +1,39 @@
+# Every class in the library that is java.io.Serializable (35 classes), sorted.
+# Taken from the release classes of the unconverted Java library, identical on the jdk11 and
+# jdk8 flavors. ch.qos.logback.core.net.LoginAuthenticator is deliberately absent: its
+# superclass javax.mail.Authenticator is not Serializable, so it has no serialized form to pin.
+ch.qos.logback.classic.Level
+ch.qos.logback.classic.Logger
+ch.qos.logback.classic.db.names.ColumnName
+ch.qos.logback.classic.db.names.TableName
+ch.qos.logback.classic.spi.ClassPackagingData
+ch.qos.logback.classic.spi.LoggerComparator
+ch.qos.logback.classic.spi.LoggerContextVO
+ch.qos.logback.classic.spi.LoggerRemoteView
+ch.qos.logback.classic.spi.LoggingEventVO
+ch.qos.logback.classic.spi.StackTraceElementProxy
+ch.qos.logback.classic.spi.ThrowableProxyVO
+ch.qos.logback.classic.spi.TurboFilterList
+ch.qos.logback.classic.turbo.LRUMessageCache
+ch.qos.logback.core.LogbackException
+ch.qos.logback.core.boolex.EvaluationException
+ch.qos.logback.core.joran.action.ActionUtil$Scope
+ch.qos.logback.core.joran.spi.ActionException
+ch.qos.logback.core.joran.spi.ConsoleTarget
+ch.qos.logback.core.joran.spi.JoranException
+ch.qos.logback.core.joran.util.IntrospectionException
+ch.qos.logback.core.pattern.parser.TokenStream$TokenizerState
+ch.qos.logback.core.rolling.RolloverFailure
+ch.qos.logback.core.rolling.SizeAndTimeBasedFNATP$Usage
+ch.qos.logback.core.rolling.helper.CompressionMode
+ch.qos.logback.core.rolling.helper.PeriodicityType
+ch.qos.logback.core.rolling.helper.RollingCalendar
+ch.qos.logback.core.spi.FilterReply
+ch.qos.logback.core.spi.ScanException
+ch.qos.logback.core.subst.Node$Type
+ch.qos.logback.core.subst.Token$Type
+ch.qos.logback.core.subst.Tokenizer$TokenizerState
+ch.qos.logback.core.util.AggregationType
+ch.qos.logback.core.util.DynamicClassLoadingException
+ch.qos.logback.core.util.IncompatibleClassException
+ch.qos.logback.core.util.PropertySetterException
