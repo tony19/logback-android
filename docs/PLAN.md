@@ -85,7 +85,9 @@ Design: [`docs/design/kotlin-migration/SPEC.md`](design/kotlin-migration/SPEC.md
 milestone below is several pull requests, one per batch in the spec's §3.6, measured against the
 M0.9 baseline throughout. It starts after 4.0.0 (M0.8) is released, and each tier ships as a 4.x
 minor. Phase 1 lands first where it touches the same code: M1.1 before M2.2, M1.2 before the
-`core/rolling` batch of M2.3.
+`core/rolling` batch of M2.3. The work lands on the `kotlin-migration` branch, which merges into
+`main` once per tier, so that `main` can be released independently
+([execution plan](design/kotlin-migration/EXECUTION.md)).
 
 - ✅ **M2.1 Migration guardrails.** The public API of both artifacts checked in CI against a
   frozen dump of the unconverted library (`./gradlew apiCheck`), a Kotlin style gate

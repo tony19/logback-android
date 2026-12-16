@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - kotlin-migration
   pull_request:
     # ready_for_review/labeled so a draft starts CI once it's marked ready or
     # gets the run-ci-on-drafts label (see the job-level `if` below)

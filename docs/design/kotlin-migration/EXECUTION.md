@@ -24,6 +24,15 @@ No core file converts before P3. Three recorded decisions say so: the API refere
 first (SPEC §3.3), M1.1 lands in Java before batch 1 (decision 9), and batches do not stack
 (SPEC §3.2).
 
+**Branches.** The migration lands on `kotlin-migration`, not on `main`, so that `main` can be
+released at any time without waiting on it. The design (#389), the guardrails (#524) and every
+batch are pull requests against `kotlin-migration`; Build, Static Analysis and CodeQL run on
+those pull requests and on pushes to it, as they do for `main`. Fixes and releases go to `main`
+as before, and `main` is merged into `kotlin-migration` before each batch starts, so the branch
+never falls far behind and Phase 1's Java fixes reach the code before it converts. When a tier
+is complete and green, `kotlin-migration` is merged into `main` in one pull request, and that
+is the 4.x minor.
+
 ## 2. P2 — before the first conversion
 
 - M1.1: reproduce #366 and #223 with tests against the current code (`AndroidContextUtil` is
@@ -36,9 +45,10 @@ first (SPEC §3.3), M1.1 lands in Java before batch 1 (decision 9), and batches 
 
 ## 3. P3–P6 — the per-batch protocol
 
-Each batch is one PR against `main`, started only when the previous batch is merged.
+Each batch is one PR against `kotlin-migration`, started only when the previous batch is merged.
 
-1. **Start**: the phase-start skill; confirm every gate is green on `main`.
+1. **Start**: the phase-start skill; merge `main` into `kotlin-migration`, and confirm every
+   gate is green there.
 2. **Split** the batch's files into disjoint groups of 8–12 along dependency clusters, one
    worker per group. Java and Kotlin compile together, so groups integrate independently.
    Builds on one machine run one at a time.
