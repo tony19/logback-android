@@ -179,40 +179,31 @@ class AndroidContextUtilTest {
     }
 
     @Test
-    fun `getMountedExternalStorageDirectoryPath returns null when removed`() =
-        assertNotMountedWhen(Environment.MEDIA_REMOVED)
+    fun `getMountedExternalStorageDirectoryPath returns null when removed`() = assertNotMountedWhen(Environment.MEDIA_REMOVED)
 
     @Test
-    fun `getMountedExternalStorageDirectoryPath returns null when bad removal`() =
-        assertNotMountedWhen(Environment.MEDIA_BAD_REMOVAL)
+    fun `getMountedExternalStorageDirectoryPath returns null when bad removal`() = assertNotMountedWhen(Environment.MEDIA_BAD_REMOVAL)
 
     @Test
-    fun `getMountedExternalStorageDirectoryPath returns null when checking`() =
-        assertNotMountedWhen(Environment.MEDIA_CHECKING)
+    fun `getMountedExternalStorageDirectoryPath returns null when checking`() = assertNotMountedWhen(Environment.MEDIA_CHECKING)
 
     @Test
-    fun `getMountedExternalStorageDirectoryPath returns null when ejecting`() =
-        assertNotMountedWhen(Environment.MEDIA_EJECTING)
+    fun `getMountedExternalStorageDirectoryPath returns null when ejecting`() = assertNotMountedWhen(Environment.MEDIA_EJECTING)
 
     @Test
-    fun `getMountedExternalStorageDirectoryPath returns null when no fs`() =
-        assertNotMountedWhen(Environment.MEDIA_NOFS)
+    fun `getMountedExternalStorageDirectoryPath returns null when no fs`() = assertNotMountedWhen(Environment.MEDIA_NOFS)
 
     @Test
-    fun `getMountedExternalStorageDirectoryPath returns null when unknown`() =
-        assertNotMountedWhen(Environment.MEDIA_UNKNOWN)
+    fun `getMountedExternalStorageDirectoryPath returns null when unknown`() = assertNotMountedWhen(Environment.MEDIA_UNKNOWN)
 
     @Test
-    fun `getMountedExternalStorageDirectoryPath returns null when unmountable`() =
-        assertNotMountedWhen(Environment.MEDIA_UNMOUNTABLE)
+    fun `getMountedExternalStorageDirectoryPath returns null when unmountable`() = assertNotMountedWhen(Environment.MEDIA_UNMOUNTABLE)
 
     @Test
-    fun `getMountedExternalStorageDirectoryPath returns null when shared`() =
-        assertNotMountedWhen(Environment.MEDIA_SHARED)
+    fun `getMountedExternalStorageDirectoryPath returns null when shared`() = assertNotMountedWhen(Environment.MEDIA_SHARED)
 
     @Test
-    fun `getMountedExternalStorageDirectoryPath returns null when unmounted`() =
-        assertNotMountedWhen(Environment.MEDIA_UNMOUNTED)
+    fun `getMountedExternalStorageDirectoryPath returns null when unmounted`() = assertNotMountedWhen(Environment.MEDIA_UNMOUNTED)
 
     // issue #315
     @Test
@@ -536,15 +527,12 @@ class AndroidContextUtilTest {
     private fun externalCacheDir(): File = checkNotNull(app.externalCacheDir)
 
     /** Deletes the app-specific external storage dirs (issue #228), returning them */
-    private fun deleteAppExternalStorageDirs(): List<File> =
-        listOf(externalFilesDir(), externalCacheDir()).onEach { assertTrue(it.delete(), "$it") }
+    private fun deleteAppExternalStorageDirs(): List<File> = listOf(externalFilesDir(), externalCacheDir()).onEach { assertTrue(it.delete(), "$it") }
 
-    private fun installedPackageInfo(): PackageInfo =
-        checkNotNull(shadowOf(app.packageManager).getInternalMutablePackageInfo(app.packageName))
+    private fun installedPackageInfo(): PackageInfo = checkNotNull(shadowOf(app.packageManager).getInternalMutablePackageInfo(app.packageName))
 
     /** Asserts that [key] isn't set at all (not even to `null`) */
-    private fun assertNoProperty(loggerContext: LoggerContext, key: String) =
-        assertFalse(key in loggerContext.copyOfPropertyMap, "unexpected property $key")
+    private fun assertNoProperty(loggerContext: LoggerContext, key: String) = assertFalse(key in loggerContext.copyOfPropertyMap, "unexpected property $key")
 
     private fun assertNotMountedWhen(state: String) {
         ShadowEnvironment.setExternalStorageState(state)
@@ -562,11 +550,10 @@ class AndroidContextUtilTest {
     }
 
     /** An `AppGlobals` class whose static `getInitialApplication()` has the given visibility */
-    private fun appGlobalsReturningApplication(visibility: Visibility): ByteArray =
-        ByteBuddy().subclass(Any::class.java).name(APP_GLOBALS)
-            .defineMethod("getInitialApplication", Application::class.java, visibility, Ownership.STATIC)
-            .intercept(MethodCall.invoke(RuntimeEnvironment::class.java.getMethod("getApplication")))
-            .make().bytes
+    private fun appGlobalsReturningApplication(visibility: Visibility): ByteArray = ByteBuddy().subclass(Any::class.java).name(APP_GLOBALS)
+        .defineMethod("getInitialApplication", Application::class.java, visibility, Ownership.STATIC)
+        .intercept(MethodCall.invoke(RuntimeEnvironment::class.java.getMethod("getApplication")))
+        .make().bytes
 
     /**
      * Calls `getContext()` on a fresh copy of [AndroidContextUtil] whose

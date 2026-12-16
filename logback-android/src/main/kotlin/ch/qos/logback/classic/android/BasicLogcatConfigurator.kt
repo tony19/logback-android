@@ -15,12 +15,11 @@
  */
 package ch.qos.logback.classic.android
 
-import org.slf4j.LoggerFactory
-
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.LoggerContext
 import ch.qos.logback.classic.encoder.PatternLayoutEncoder
 import ch.qos.logback.core.status.InfoStatus
+import org.slf4j.LoggerFactory
 
 /**
  * BasicLogcatConfigurator configures logback-classic by attaching a

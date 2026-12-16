@@ -16,8 +16,11 @@ releases.
 
 - **Two artifacts, one source tree.** `logback-android` (Java 11, minSdk 26) and
   `logback-android-jdk8` (Java 8, minSdk 21). Code targets the lower floor.
-- **Upstream parity.** Ported classes stay close to upstream logback in shape and naming, so
-  fixes can move between the two. Deliberate divergence is commented at the site.
+- **Upstream parity.** Ported classes, in Java or converted to Kotlin, keep upstream logback's
+  class, method and package names and its behavior, so a fix can be found and ported by hand.
+  Textual diffs against upstream are no longer a goal (see the
+  [Kotlin migration design](design/kotlin-migration/SPEC.md)). Deliberate divergence in
+  behavior is commented at the site.
 - **No new runtime dependencies** beyond `slf4j-api` and `kotlin-stdlib`. Optional
   integrations are `compileOnly`. `kotlin-stdlib` came in with the Kotlin Android layer
   (#388) and ships from 4.0.0. Its version is pinned by `coreLibrariesVersion` in
@@ -76,6 +79,32 @@ the earlier PR or fix what remains.
 - ⬜ **M1.3 Minified release builds.** #344 (`DateTokenConverter` not found), #352 (release-only
   exception in a Compose app). Related: M0.2 — `consumer-rules.pro` already cites both.
 
+### Phase 2 — Kotlin migration of the core
+
+Design: [`docs/design/kotlin-migration/SPEC.md`](design/kotlin-migration/SPEC.md). Each
+milestone below is several pull requests, one per batch in the spec's §3.6, measured against the
+M0.9 baseline throughout. It starts after 4.0.0 (M0.8) is released, and each tier ships as a 4.x
+minor. Phase 1 lands first where it touches the same code: M1.1 before M2.2, M1.2 before the
+`core/rolling` batch of M2.3. The work lands on the `kotlin-migration` branch, which merges into
+`main` once per tier, so that `main` can be released independently
+([execution plan](design/kotlin-migration/EXECUTION.md)).
+
+- ✅ **M2.1 Migration guardrails.** The public API of both artifacts checked in CI against a
+  frozen dump of the unconverted library (`./gradlew apiCheck`), a Kotlin style gate
+  (`ktlintCheck`), a CI check of the size the library adds to a minified app
+  (`scripts/size-check.sh`), and a test that pins the serialized form of every `Serializable`
+  class. #524
+- ⬜ **M2.2 Core leaves.** `core/util`, the small `core` packages, `core/status`, `core/spi`,
+  `core/pattern` (batches 1–4).
+- ⬜ **M2.3 Core engine.** `core` root, `core/rolling`, `core/net`, `core/joran`, `core/sift`
+  (batches 5–8).
+- ⬜ **M2.4 Classic.** `classic/spi`, `classic/util`, `classic/pattern`, the small `classic`
+  packages, `classic/net` (batches 9–12).
+- ⬜ **M2.5 Hot path and SLF4J binding.** `classic` root, `org.slf4j.impl` (batches 13–14),
+  measured on a reference device before and after.
+- ⬜ **M2.6 Idiom pass.** Tighten nullability; review the API as a whole. Breaking changes from
+  it ship in 5.0.0.
+
 Later phases are not planned yet. Add them here — with a design spec in `docs/design/` first
 for anything larger than a fix.
 
@@ -94,6 +123,7 @@ for anything larger than a fix.
 | R4f | Email destination | — | `SMTPAppender_GreenTest`, `SMTPAppenderBaseTest` | ✅ |
 | R5 | Android storage properties resolve on every supported API level | M0.4, M1.1 | `AndroidContextUtilTest` | 🔶 |
 | R6 | No disk reads on the main thread during initialization | M0.4 | `Issue383StrictModeTest` | ✅ |
-| R7 | Works in R8/ProGuard-minified release builds | M0.2, M1.3 | `consumer-rules.pro`; no automated minified-build test yet | 🔶 |
+| R7 | Works in R8/ProGuard-minified release builds | M0.2, M1.3 | `consumer-rules.pro`; CI "Size of a minified app" builds a minified app with each artifact (M2.1) but does not run it | 🔶 |
 | R8 | Both artifacts build and pass tests at their own floor | M0.1 | CI `testJdk11DebugUnitTest`, `testJdk8DebugUnitTest`, logback-test-app | ✅ |
 | R9 | Hot-path cost (time and allocations per call) is measured, and a change that raises allocations is caught | M0.9 | `:benchmarks` JMH suite, `benchmarks/baseline/`, CI `Benchmarks` (label `run-benchmarks`) | ✅ |
+| R10 | The public Java API stays binary-compatible while the port is converted to Kotlin | M2.1–M2.6 | `./gradlew apiCheck` against the frozen pre-migration API in `logback-android/api/`; `SerializationPinsTest`; `JavaApiSignaturesTest` for the Android layer | 🔶 |

@@ -243,8 +243,7 @@ class SystemPropertiesProxyTest {
      * Serves [systemProperties] as `android.os.SystemProperties`, or throws
      * [ClassNotFoundException] for it when that is null.
      */
-    private class FakeSystemPropertiesLoader(private val systemProperties: KClass<*>?) :
-        ClassLoader(FakeSystemPropertiesLoader::class.java.classLoader) {
+    private class FakeSystemPropertiesLoader(private val systemProperties: KClass<*>?) : ClassLoader(FakeSystemPropertiesLoader::class.java.classLoader) {
 
         override fun loadClass(name: String): Class<*> = when {
             name != SYSTEM_PROPERTIES -> super.loadClass(name)
@@ -312,12 +311,10 @@ class SystemPropertiesProxyTest {
         const val MISSING_KEY = "debug.logback.missing"
 
         /** Creates a proxy with the private constructor, like the singleton's. */
-        fun newProxy(classLoader: ClassLoader?): SystemPropertiesProxy =
-            SystemPropertiesProxy::class.java.getDeclaredConstructor(ClassLoader::class.java)
-                .apply { isAccessible = true }
-                .newInstance(classLoader)
+        fun newProxy(classLoader: ClassLoader?): SystemPropertiesProxy = SystemPropertiesProxy::class.java.getDeclaredConstructor(ClassLoader::class.java)
+            .apply { isAccessible = true }
+            .newInstance(classLoader)
 
-        fun proxyFor(systemProperties: KClass<*>): SystemPropertiesProxy =
-            newProxy(FakeSystemPropertiesLoader(systemProperties))
+        fun proxyFor(systemProperties: KClass<*>): SystemPropertiesProxy = newProxy(FakeSystemPropertiesLoader(systemProperties))
     }
 }

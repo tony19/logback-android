@@ -71,10 +71,11 @@ that is a regression.
 
 ## 4. Check upstream and both floors
 
-Most of `logback-android/src/main/java` is a port of
-[logback](https://github.com/qos-ch/logback). Before changing a ported class, look at the same
-class upstream: if upstream already fixed it, port that fix in the same shape and names; if
-this change diverges on purpose, say why in a comment at the site and in the PR body.
+Most of the library is a port of [logback](https://github.com/qos-ch/logback), in Java or
+converted to Kotlin. Before changing a ported class, look at the same class upstream (it has the
+same name): if upstream already fixed it, port that fix by hand, keeping upstream's names and
+behavior; if this change diverges in behavior on purpose, say why in a comment at the site and
+in the PR body.
 
 Both artifacts build from one tree, so code must hold on the **lower** floor — Java 8 language
 and library APIs, Android API 21 (no newer API without an `SDK_INT` guard). CI tests the two
@@ -86,8 +87,19 @@ Write the failing test first where the phase fixes a bug. Before pushing, run wh
 
 ```
 ./gradlew lint testJdk11DebugUnitTest testJdk8DebugUnitTest verifyCoverage
+./gradlew apiCheck ktlintCheck
 ./scripts/check-architecture-docs.sh
 ```
+
+`apiCheck` fails when the public API of either artifact changed. For an addition, run
+`./gradlew apiDump` and commit the refreshed `logback-android/api/logback-android.api`. A change
+to an existing signature is a break: the check prints the exact line that would approve it in
+`logback-android/api/approved-changes.txt`. Add it with its reason only if the break is
+intended, and name it in the PR description: the owner accepts it in review
+([`logback-android/api/README.md`](../../../logback-android/api/README.md)).
+`ktlintCheck` covers Kotlin sources; `./gradlew ktlintFormat` fixes most of what it reports.
+A change that could move the size of a minified app (a new dependency, a keep rule, a converted
+package) also runs `./scripts/size-check.sh`, which CI runs on every PR.
 
 `verifyCoverage` fails unless the unit tests cover every line and branch of every class, so new
 or changed code comes with the tests that cover it. When it fails, `./gradlew

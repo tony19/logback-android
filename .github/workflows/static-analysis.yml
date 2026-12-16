@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - kotlin-migration
   pull_request:
     # ready_for_review/labeled so a draft starts CI once it's marked ready or
     # gets the run-ci-on-drafts label (see the job-level `if` below)
@@ -56,6 +57,12 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6.4.1
+
+      # Blocking, unlike the advisory Checkstyle/PMD step below: Kotlin sources
+      # must satisfy the ktlint rules in .editorconfig. Fix locally with
+      # ./gradlew ktlintFormat.
+      - name: Check Kotlin style (ktlint)
+        run: ./gradlew ktlintCheck
 
       # Advisory: the tasks use ignoreFailures, so this step won't fail the
       # check on findings -- results are surfaced below instead. The Android

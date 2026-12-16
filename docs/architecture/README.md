@@ -20,6 +20,15 @@ host JVM against the built AAR's classes. It depends on the library; the library
 about it, and it is not published. [`benchmarks/README.md`](../../benchmarks/README.md) covers
 what it measures and how a change is compared with its base.
 
+A third, `size-check/`, is a minimal app that exists to be minified: it is part of the build
+only with `-PsizeCheck`, and `scripts/size-check.sh` builds it with and without the library to
+report the DEX bytes the library adds ([`size-check/README.md`](../../size-check/README.md)).
+It is not published either.
+
+`logback-android/api/` records the public API of both artifacts: the current dump, and a frozen
+one taken before the Kotlin migration of the core, which `./gradlew apiCheck` holds every
+change to ([`logback-android/api/README.md`](../../logback-android/api/README.md)).
+
 ## 2. What gets published
 
 | Output | Built from | Notes |
@@ -89,6 +98,9 @@ ask before writing it down.
 | File rollover, naming, compression | `core/rolling`, `core/rolling/helper` |
 | Reflection-reached class outside `ch.qos.logback.**` | a keep rule in `consumer-rules.pro` |
 | Build flavors, publishing | `logback-android/build.gradle`, `gradle.properties` |
+| A new public class or member | the code, then `./gradlew apiDump` and review the diff of `logback-android/api/logback-android.api` |
+| A change to an existing public signature | not without an entry in `logback-android/api/approved-changes.txt`, which the owner accepts in review |
+| Kotlin formatting | `./gradlew ktlintFormat`; rules in `.editorconfig` |
 | CI | `.github/workflows/` |
 | A benchmark for a hot path | `benchmarks/src/main/java`, and regenerate `benchmarks/baseline/` |
 | Planned work, requirements | [`docs/PLAN.md`](../PLAN.md); design for a feature in `docs/design/<feature>/SPEC.md` |

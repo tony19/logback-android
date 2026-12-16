@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - kotlin-migration
   pull_request:
     # ready_for_review/labeled so a draft starts CI once it's marked ready or
     # gets the run-ci-on-drafts label (see the job-level `if` below)
@@ -82,6 +83,21 @@ jobs:
           ls -la logback-android/build/outputs/aar/
           check logback-android/build/outputs/aar/logback-android-jdk11-release.aar 55
           check logback-android/build/outputs/aar/logback-android-jdk8-release.aar 52
+
+      - name: Check the frozen API reference is untouched
+        # A pull request may add pre-migration.api and pre-migration.signatures
+        # (the one that takes the reference), never change or delete them
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          ./scripts/check-frozen-api.sh FETCH_HEAD
+
+      - name: Check the public API
+        # Compares both flavors' release classes with the API dump and the
+        # frozen pre-migration API; see logback-android/api/README.md
+        run: ./gradlew apiCheck
 
       - name: Lint
         run: ./gradlew lint
@@ -191,3 +207,44 @@ jobs:
           ./gradlew test \
             -PlogbackAndroidVersion=${{ steps.versions.outputs.logback }} \
             -Pslf4jVersion=${{ steps.versions.outputs.slf4j }}
+
+  # What the library adds to an R8-minified app, against the library at the
+  # revision pinned in size-check/reference.properties; both are minified here
+  # by the same R8, with the same JDK and kotlin-stdlib. The reference AAR is
+  # compiled by the reference revision's own build though (its Kotlin plugin and
+  # AGP), so a bump of either in a PR can move the result; see
+  # size-check/README.md. Deliberately has no agpVersion override: the
+  # reference build would inherit it.
+  size_check:
+    name: Size of a minified app
+    # Same draft handling as the build job.
+    if: >-
+      github.event_name != 'pull_request' ||
+      ((!github.event.pull_request.draft ||
+        contains(github.event.pull_request.labels.*.name, 'run-ci-on-drafts')) &&
+       (github.event.action != 'labeled' ||
+        github.event.label.name == 'run-ci-on-drafts'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      # Full history: the pinned reference revision must be reachable.
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6.4.1
+
+      # The table goes to the job summary; the script's exit status carries
+      # the verdict (pipefail keeps it through tee).
+      - name: Measure
+        run: |
+          set -o pipefail
+          ./scripts/size-check.sh | tee -a "$GITHUB_STEP_SUMMARY"

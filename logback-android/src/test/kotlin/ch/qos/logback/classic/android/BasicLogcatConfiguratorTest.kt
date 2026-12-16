@@ -124,7 +124,12 @@ class BasicLogcatConfiguratorTest {
 
         val added = appendersOf(root) - appendersBefore
         // leave the shared default context as we found it
-        cleanups += { added.forEach { root.detachAppender(it); it.stop() } }
+        cleanups += {
+            added.forEach {
+                root.detachAppender(it)
+                it.stop()
+            }
+        }
 
         val appender = assertIs<LogcatAppender>(added.single())
         assertEquals("logcat", appender.name)
@@ -138,8 +143,7 @@ class BasicLogcatConfiguratorTest {
 
     private fun rootOf(lc: LoggerContext): Logger = lc.getLogger(Logger.ROOT_LOGGER_NAME)
 
-    private fun appendersOf(logger: Logger): Set<Appender<ILoggingEvent>> =
-        logger.iteratorForAppenders().asSequence().toSet()
+    private fun appendersOf(logger: Logger): Set<Appender<ILoggingEvent>> = logger.iteratorForAppenders().asSequence().toSet()
 
     private companion object {
         const val SETUP_MESSAGE = "Setting up default configuration."

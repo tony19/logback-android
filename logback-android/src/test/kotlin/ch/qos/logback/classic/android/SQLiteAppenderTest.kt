@@ -30,13 +30,6 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.classic.spi.LoggerContextVO
 import ch.qos.logback.classic.spi.LoggingEvent
 import ch.qos.logback.core.status.Status
-import java.io.File
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertIs
-import kotlin.test.assertNotNull
-import kotlin.test.assertSame
-import kotlin.test.assertTrue
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -57,6 +50,13 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 class SQLiteAppenderTest {
@@ -228,7 +228,7 @@ class SQLiteAppenderTest {
             <dbNameResolver class="${SimpleDBNameResolver::class.java.name}">
               <tableNamePrefix>missing.</tableNamePrefix>
             </dbNameResolver>
-            """
+            """,
         )
         try {
             assertFalse(configured.isStarted)
@@ -261,7 +261,7 @@ class SQLiteAppenderTest {
               <tableNamePrefix>app_</tableNamePrefix>
               <columnNamePrefix>c_</columnNamePrefix>
             </dbNameResolver>
-            """
+            """,
         )
         try {
             assertTrue(configured.isStarted)
@@ -632,7 +632,7 @@ class SQLiteAppenderTest {
         appender.start()
         execSql(
             "CREATE TRIGGER reject_event BEFORE INSERT ON logging_event WHEN NEW.formatted_message = 'rejected' " +
-                "BEGIN SELECT RAISE(ABORT, 'event rejected'); END"
+                "BEGIN SELECT RAISE(ABORT, 'event rejected'); END",
         )
 
         appender.doAppend(event("rejected", throwable = RuntimeException("boom"), mdc = mapOf("user" to "alice")))
@@ -650,7 +650,7 @@ class SQLiteAppenderTest {
         appender.start()
         execSql(
             "CREATE TRIGGER reject_property BEFORE INSERT ON logging_event_property " +
-                "BEGIN SELECT RAISE(ABORT, 'property rejected'); END"
+                "BEGIN SELECT RAISE(ABORT, 'property rejected'); END",
         )
 
         appender.doAppend(event("with MDC", mdc = mapOf("user" to "alice")))
@@ -666,7 +666,7 @@ class SQLiteAppenderTest {
         appender.start()
         execSql(
             "CREATE TRIGGER reject_exception BEFORE INSERT ON logging_event_exception " +
-                "BEGIN SELECT RAISE(ABORT, 'exception rejected'); END"
+                "BEGIN SELECT RAISE(ABORT, 'exception rejected'); END",
         )
 
         appender.doAppend(event("with exception", throwable = RuntimeException("boom")))
@@ -828,8 +828,7 @@ class SQLiteAppenderTest {
         return context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).getAppender("sqlite") as SQLiteAppender
     }
 
-    private fun defaultDatabaseFile() =
-        File(RuntimeEnvironment.getApplication().getDatabasePath("logback.db").absolutePath)
+    private fun defaultDatabaseFile() = File(RuntimeEnvironment.getApplication().getDatabasePath("logback.db").absolutePath)
 
     private fun assertStatus(level: Int, message: String): Status {
         val statuses = context.statusManager.copyOfStatusList
@@ -853,27 +852,24 @@ class SQLiteAppenderTest {
     /** Messages of the warnings and errors reported so far */
     private fun problems() = context.statusManager.copyOfStatusList.filter { it.level >= Status.WARN }.map { it.message }
 
-    private fun execSql(sql: String) =
-        SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { it.execSQL(sql) }
+    private fun execSql(sql: String) = SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { it.execSQL(sql) }
 
     /** Runs [sql] on a separate connection, returning each row as a map of column name to value */
-    private fun query(sql: String): List<Map<String, String?>> =
-        SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
-            db.rawQuery(sql, null).use { cursor ->
-                buildList {
-                    while (cursor.moveToNext()) {
-                        add(cursor.columnNames.associateWith { cursor.getString(cursor.getColumnIndexOrThrow(it)) })
-                    }
+    private fun query(sql: String): List<Map<String, String?>> = SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+        db.rawQuery(sql, null).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(cursor.columnNames.associateWith { cursor.getString(cursor.getColumnIndexOrThrow(it)) })
                 }
             }
         }
+    }
 
     private fun rows(table: String, orderBy: String) = query("SELECT * FROM $table ORDER BY $orderBy")
 
-    private fun tableNames() =
-        query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('android_metadata', 'sqlite_sequence')")
-            .map { it["name"] }
-            .toSet()
+    private fun tableNames() = query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('android_metadata', 'sqlite_sequence')")
+        .map { it["name"] }
+        .toSet()
 
     private fun loggedEvents() = rows("logging_event", "event_id")
 
@@ -885,8 +881,7 @@ class SQLiteAppenderTest {
 
     private fun Map<String, String?>.args() = listOf(this["arg0"], this["arg1"], this["arg2"], this["arg3"])
 
-    private fun Map<String, String?>.callerColumns() =
-        listOf(this["caller_filename"], this["caller_class"], this["caller_method"], this["caller_line"])
+    private fun Map<String, String?>.callerColumns() = listOf(this["caller_filename"], this["caller_class"], this["caller_method"], this["caller_line"])
 
     /** An [ILoggingEvent] implementation that provides neither an MDC map nor caller data */
     private class BareEvent(event: ILoggingEvent) : ILoggingEvent by event {

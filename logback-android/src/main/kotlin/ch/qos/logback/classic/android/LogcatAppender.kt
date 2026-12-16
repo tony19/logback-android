@@ -184,8 +184,7 @@ public open class LogcatAppender : UnsynchronizedAppenderBase<ILoggingEvent>() {
         }
     }
 
-    private fun layoutMessage(event: ILoggingEvent): String =
-        this.encoder!!.layout.doLayout(event)
+    private fun layoutMessage(event: ILoggingEvent): String = this.encoder!!.layout.doLayout(event)
 
     private companion object {
         /**
