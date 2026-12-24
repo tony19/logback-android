@@ -8,13 +8,18 @@ buildscript {
   dependencies {
     classpath "com.android.tools.build:gradle:${agpVersion}"
     classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21'
+    // The JReleaser plugin upgrades jakarta.activation-api 1.2 (package
+    // javax.activation) to 2.x (package jakarta.activation), which AGP's
+    // SDK parsing still needs. This puts javax.activation back.
+    classpath 'com.sun.activation:javax.activation:1.2.0'
 
     // NOTE: Do not place your application dependencies here; they belong
     // in the individual module build.gradle files
   }
 }
 plugins {
-  id 'io.github.gradle-nexus.publish-plugin' version '2.0.0'
+  // Signs and deploys releases to Maven Central; see gradle/jreleaser.gradle
+  id 'org.jreleaser' version '1.27.0'
   id 'maven-publish'
   id 'com.github.hierynomus.license' version '0.16.1'
   // Automatically retries failed tests. A handful of logback-core's async
@@ -23,7 +28,7 @@ plugins {
   // failures (a truly broken test fails all attempts).
   id 'org.gradle.test-retry' version '1.6.6' apply false
 }
-apply from: "${rootDir}/gradle/publish-root.gradle"
+apply from: "${rootDir}/gradle/jreleaser.gradle"
 
 allprojects {
   repositories {

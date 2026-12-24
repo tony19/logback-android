@@ -176,28 +176,44 @@ The file is output to:
 
 ## Release
 
-1. Make sure `local.properties` contains the following keys, required to sign artifacts and upload to Maven Central:
+Releases are published to Maven Central with [JReleaser](https://jreleaser.org) by the [Release workflow](.github/workflows/release.yml) when a `v_<version>` tag is pushed. The workflow stages both artifacts with `./gradlew publish`, then `./gradlew jreleaserFullRelease` signs them, deploys them through the Central Portal and drafts the GitHub release with a changelog and the AARs ([`gradle/jreleaser.gradle`](gradle/jreleaser.gradle)). `scripts/release.sh` opens the PRs and pushes the tag; it needs `git` and the GitHub CLI (`gh`), but no signing key or Central Portal token.
 
-   ```properties
-   # output from `gpg --export-secret-keys <PUBKEY_LAST8> | base64`
-   signing.key=
-   # PUBKEY_LAST8 from `gpg --list-keys` (last 8 digits of pub key)
-   signing.keyId=
-   # password for key (can be empty if key has no password)
-   signing.password=
-   # Central Portal user token (https://central.sonatype.com/account > Generate User Token)
-   ossrhUsername=
-   ossrhPassword=
-   sonatypeStagingProfileId=b2413418ab44f
-   ```
+1. **One-time setup:** in the repository's Settings > Environments, create an environment named `central`, add yourself as a required reviewer, and limit its deployment branches and tags to the tag pattern `v_*`. Add these secrets, either as repository secrets or to that environment:
 
-2. On an up-to-date `main` with a clean working tree, run:
+   | Secret | Value |
+   |---|---|
+   | `JRELEASER_MAVENCENTRAL_USERNAME`, `JRELEASER_MAVENCENTRAL_PASSWORD` | a Central Portal user token (https://central.sonatype.com/account > Generate User Token) |
+   | `JRELEASER_GPG_PUBLIC_KEY` | output of `gpg --armor --export <KEY_ID>` |
+   | `JRELEASER_GPG_SECRET_KEY` | output of `gpg --armor --export-secret-keys <KEY_ID>` |
+   | `JRELEASER_GPG_PASSPHRASE` | the key's passphrase (can be empty) |
+
+   The public key must be on a keyserver (e.g. `gpg --keyserver keys.openpgp.org --send-keys <KEY_ID>`) so Maven Central can verify the signatures.
+
+2. On an up-to-date `main`, open the release PR. It sets the release version (the current version without `-SNAPSHOT`, or the one given, e.g. `prepare 4.0.0`) in `gradle.properties` and this README:
 
    ```sh
-   scripts/release.sh
+   scripts/release.sh prepare
    ```
 
-   It releases the version in `gradle.properties` without its `-SNAPSHOT` suffix, or the version given as its argument (e.g. `scripts/release.sh 4.0.0`). It sets that version in `gradle.properties` and this README, publishes both artifacts to Maven Central, commits and tags `v_<version>`, bumps to the next `-SNAPSHOT` version, and asks before pushing. Run it with `DRY_RUN=1` first to see the steps without publishing or committing.
+3. When the release PR is merged, tag it:
 
-3. Publish the GitHub release for the new tag, with the release notes.
-4. Confirm the artifacts appear in https://repo1.maven.org/maven2/com/github/tony19/logback-android/3.0.0/.
+   ```sh
+   git pull && scripts/release.sh tag
+   ```
+
+   This pushes `v_<version>`, which starts the Release workflow, and opens a PR that sets the next `-SNAPSHOT` version.
+
+4. Approve the workflow's deployment to the `central` environment. It checks the tag matches `VERSION_NAME` and is on `main`, publishes both artifacts, and drafts the GitHub release.
+5. Add the release notes to the draft release and publish it, then merge the `-SNAPSHOT` PR.
+6. Confirm the artifacts appear in https://repo1.maven.org/maven2/com/github/tony19/logback-android/3.0.0/.
+
+Both commands accept `DRY_RUN=1` to print the commit, push, tag and PR steps instead of running them.
+
+To release from your own machine instead, export the same `JRELEASER_*` variables plus `JRELEASER_GITHUB_TOKEN` (a token that can create releases) and run, on the tagged release commit:
+
+```sh
+./gradlew --no-configuration-cache publish
+./gradlew --no-configuration-cache jreleaserFullRelease
+```
+
+Add `--dryrun` to the second command to sign and build the bundle and changelog without uploading or releasing anything.
