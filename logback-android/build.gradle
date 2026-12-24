@@ -256,7 +256,9 @@ allprojects {
 
         // CompileOptions.debug(Map) was removed in Gradle 9; use debugOptions
         options.debugOptions.debugLevel = 'source,lines,vars'
-        options.debug = VERSION_NAME.contains('SNAPSHOT')
+        // Released classes ship without debug symbols; test classes always keep
+        // them, since some tests compare the line numbers in stack traces.
+        options.debug = VERSION_NAME.contains('SNAPSHOT') || name.contains('Test')
     }
 
     tasks.withType(AbstractArchiveTask) {
