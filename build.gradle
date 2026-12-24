@@ -7,7 +7,7 @@ buildscript {
   }
   dependencies {
     classpath "com.android.tools.build:gradle:${agpVersion}"
-    classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21'
+    classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0'
     // The JReleaser plugin upgrades jakarta.activation-api 1.2 (package
     // javax.activation) to 2.x (package jakarta.activation), which AGP's
     // SDK parsing still needs. This puts javax.activation back.
