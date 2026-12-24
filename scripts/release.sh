@@ -13,7 +13,7 @@
 #   scripts/release.sh tag
 #       Once the release PR is merged: tag main as v_VERSION and push the tag,
 #       which starts the Release workflow (it waits for approval in the
-#       `release` environment, then publishes). Then open the PR that sets the
+#       `central` environment, then publishes). Then open the PR that sets the
 #       next -SNAPSHOT version.
 #
 # Environment:
@@ -192,7 +192,7 @@ tag() {
   cat <<EOF
 
 Pushed $tag. Remaining steps:
-  1. Approve the Release workflow's deployment to the release environment:
+  1. Approve the Release workflow's deployment to the central environment:
      https://github.com/tony19/logback-android/actions/workflows/release.yml
   2. When it finishes, add the release notes to the draft release and publish it:
      https://github.com/tony19/logback-android/releases

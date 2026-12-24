@@ -178,7 +178,7 @@ The file is output to:
 
 Releases are published to Maven Central with [JReleaser](https://jreleaser.org) by the [Release workflow](.github/workflows/release.yml) when a `v_<version>` tag is pushed. The workflow stages both artifacts with `./gradlew publish`, then `./gradlew jreleaserFullRelease` signs them, deploys them through the Central Portal and drafts the GitHub release with a changelog and the AARs ([`gradle/jreleaser.gradle`](gradle/jreleaser.gradle)). `scripts/release.sh` opens the PRs and pushes the tag; it needs `git` and the GitHub CLI (`gh`), but no signing key or Central Portal token.
 
-1. **One-time setup:** in the repository's Settings > Environments, create an environment named `release`, add yourself as a required reviewer, and add these secrets to it:
+1. **One-time setup:** in the repository's Settings > Environments, create an environment named `central`, add yourself as a required reviewer, and limit its deployment branches and tags to the tag pattern `v_*`. Add these secrets, either as repository secrets or to that environment:
 
    | Secret | Value |
    |---|---|
@@ -203,7 +203,7 @@ Releases are published to Maven Central with [JReleaser](https://jreleaser.org) 
 
    This pushes `v_<version>`, which starts the Release workflow, and opens a PR that sets the next `-SNAPSHOT` version.
 
-4. Approve the workflow's deployment to the `release` environment. It checks the tag matches `VERSION_NAME` and is on `main`, publishes both artifacts, and drafts the GitHub release.
+4. Approve the workflow's deployment to the `central` environment. It checks the tag matches `VERSION_NAME` and is on `main`, publishes both artifacts, and drafts the GitHub release.
 5. Add the release notes to the draft release and publish it, then merge the `-SNAPSHOT` PR.
 6. Confirm the artifacts appear in https://repo1.maven.org/maven2/com/github/tony19/logback-android/3.0.0/.
 

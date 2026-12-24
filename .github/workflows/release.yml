@@ -5,8 +5,9 @@ name: Release
 # release. gradle/jreleaser.gradle holds the JReleaser configuration.
 #
 # scripts/release.sh opens the release PR and, once it is merged, pushes the
-# tag. The job runs in the `release` environment, so it waits for a required
-# reviewer to approve it, and only it can read the secrets stored there:
+# tag. The job runs in the `central` environment, which only v_* tags can
+# deploy to, so it waits for a required reviewer to approve it. It reads these
+# secrets (repository secrets, or secrets of the `central` environment):
 #   JRELEASER_MAVENCENTRAL_USERNAME, JRELEASER_MAVENCENTRAL_PASSWORD
 #       a Central Portal user token
 #   JRELEASER_GPG_PUBLIC_KEY, JRELEASER_GPG_SECRET_KEY (both ASCII-armored),
@@ -29,7 +30,7 @@ jobs:
     name: Publish to Maven Central
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    environment: release
+    environment: central
     permissions:
       contents: write # draft the GitHub release
     steps:
@@ -73,7 +74,7 @@ jobs:
             [ -n "$(printenv "$name")" ] || missing="$missing $name"
           done
           if [ -n "$missing" ]; then
-            echo "::error::Missing secrets in the release environment:$missing"
+            echo "::error::Missing secrets:$missing"
             exit 1
           fi
 
