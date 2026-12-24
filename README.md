@@ -34,7 +34,7 @@ Use `logback-android` unless your app must support devices older than Android 8.
     ```groovy
     dependencies {
       implementation 'org.slf4j:slf4j-api:2.0.7'
-      implementation 'com.github.tony19:logback-android:3.0.0'
+      implementation 'com.github.tony19:logback-android:4.0.0'
     }
     ```
 
@@ -43,7 +43,7 @@ Use `logback-android` unless your app must support devices older than Android 8.
     ```groovy
     dependencies {
       implementation 'org.slf4j:slf4j-api:2.0.7'
-      implementation 'com.github.tony19:logback-android:3.0.0'
+      implementation 'com.github.tony19:logback-android:4.0.0'
       testImplementation 'ch.qos.logback:logback-classic:1.2.11'
     }
 
@@ -143,7 +143,7 @@ _Gradle_ **release**
 ```groovy
 dependencies {
   implementation 'org.slf4j:slf4j-api:2.0.7'
-  implementation 'com.github.tony19:logback-android:3.0.0'
+  implementation 'com.github.tony19:logback-android:4.0.0'
 }
 ```
 
@@ -171,7 +171,7 @@ Use these commands to create the AAR:
 The file is output to:
 
 ```sh
-./build/logback-android-3.0.0-debug.aar
+./build/logback-android-4.0.0-debug.aar
 ```
 
 ## Release
@@ -205,7 +205,7 @@ Releases are published to Maven Central with [JReleaser](https://jreleaser.org) 
 
 4. Approve the workflow's deployment to the `central` environment. It checks the tag matches `VERSION_NAME` and is on `main`, publishes both artifacts, and drafts the GitHub release.
 5. Add the release notes to the draft release and publish it, then merge the `-SNAPSHOT` PR.
-6. Confirm the artifacts appear in https://repo1.maven.org/maven2/com/github/tony19/logback-android/3.0.0/.
+6. Confirm the artifacts appear in https://repo1.maven.org/maven2/com/github/tony19/logback-android/4.0.0/.
 
 Both commands accept `DRY_RUN=1` to print the commit, push, tag and PR steps instead of running them.
 
